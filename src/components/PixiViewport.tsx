@@ -16,6 +16,7 @@ import { useToolStore } from '../store/useToolStore';
 import { useTimelineStore } from '../store/useTimelineStore';
 import { computeFitViewport, useViewportStore } from '../store/useViewportStore';
 import { DEFAULT_TEXT_STYLE } from '../engine/textRenderer';
+import { DiagnosticScreen } from './ErrorBoundary';
 
 export const PixiViewport: React.FC = () => {
   const hostRef = useRef<HTMLDivElement | null>(null);
@@ -44,6 +45,8 @@ export const PixiViewport: React.FC = () => {
 
   // Inline live canvas text editor overlay when double-tapping a text layer
   const [editingTextLayerId, setEditingTextLayerId] = useState<string | null>(null);
+  const [webglError, setWebglError] = useState<unknown>(null);
+  const [mountAttempt, setMountAttempt] = useState(0);
 
   // Mount PixiJS v8 engine once
   useEffect(() => {
@@ -104,17 +107,25 @@ export const PixiViewport: React.FC = () => {
     engineRef.current = engine;
     let disposed = false;
 
-    void engine.mount().then(() => {
-      if (disposed) return;
-      const comp = useProjectStore.getState().getActiveComposition();
-      const rect = host.getBoundingClientRect();
-      if (comp && rect.width > 0 && rect.height > 0) {
-        useViewportStore
-          .getState()
-          .setViewport(computeFitViewport(rect.width, rect.height, comp.width, comp.height));
-      }
-      engine.rebuildScene();
-    });
+    void engine
+      .mount()
+      .then(() => {
+        if (disposed) return;
+        setWebglError(null);
+        const comp = useProjectStore.getState().getActiveComposition();
+        const rect = host.getBoundingClientRect();
+        if (comp && rect.width > 0 && rect.height > 0) {
+          useViewportStore
+            .getState()
+            .setViewport(computeFitViewport(rect.width, rect.height, comp.width, comp.height));
+        }
+        engine.rebuildScene();
+      })
+      .catch((err) => {
+        if (disposed) return;
+        console.error('[Qamar PixiJS WebGL Mount]', err);
+        setWebglError(err);
+      });
 
     const unsubProject = useProjectStore.subscribe((state, prev) => {
       if (
@@ -163,7 +174,7 @@ export const PixiViewport: React.FC = () => {
       engine.destroy();
       engineRef.current = null;
     };
-  }, []);
+  }, [mountAttempt]);
 
   const activeCompId = activeComp?.id;
   useEffect(() => {
@@ -190,6 +201,22 @@ export const PixiViewport: React.FC = () => {
         data-testid="pixi-viewport-host"
         className={`w-full h-full ${cursorClass}`}
       />
+
+      {webglError !== null && (
+        <div className="absolute inset-0 z-30">
+          <DiagnosticScreen
+            compact
+            title="WebGL canvas could not initialize"
+            subtitle="PixiJS requires hardware-accelerated WebGL. Check browser graphics settings or tap Retry Canvas below."
+            error={webglError}
+            onRetry={() => {
+              setWebglError(null);
+              setMountAttempt((n) => n + 1);
+            }}
+            retryLabel="Retry Canvas"
+          />
+        </div>
+      )}
 
       {/* Active Onion Skin subtle indicator */}
       {onionSkinEnabled && !focusMode && (

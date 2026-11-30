@@ -6,9 +6,28 @@ import {defineConfig} from 'vite';
 
 export default defineConfig(() => {
   return {
+    base: '/Qamar/',
     plugins: [
       react(),
       tailwindcss(),
+      // Dev-only convenience redirect so opening "/" locally or in preview
+      // routes seamlessly to the "/Qamar/" base subpath while preserving query params.
+      {
+        name: 'redirect-root-to-qamar-base',
+        apply: 'serve',
+        configureServer(server) {
+          server.middlewares.use((req, res, next) => {
+            if (req.url === '/' || req.url?.startsWith('/?')) {
+              const query = req.url.slice(1);
+              res.statusCode = 302;
+              res.setHeader('Location', `/Qamar/${query}`);
+              res.end();
+              return;
+            }
+            next();
+          });
+        },
+      },
       // Copies src/assets into dist/ so root-relative URLs like
       // "/src/assets/images/..." (e.g. generate_image output) still resolve
       // in production builds. Do not remove.
