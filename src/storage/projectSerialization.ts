@@ -1,0 +1,353 @@
+import type {
+  AnimatableProperty,
+  Composition,
+  EasingCurve,
+  EasingKind,
+  FrameRate,
+  Keyframe,
+  Layer,
+  LayerKeyframes,
+  MotionModifier,
+  Project,
+  RasterAsset,
+  TextStyle,
+} from '../types/qamar';
+import { ANIMATABLE_PROPERTIES, DEFAULT_EASING_CURVE } from '../engine/animationEvaluator';
+import { DEFAULT_TEXT_STYLE } from '../engine/textRenderer';
+
+export interface ProjectBackupFile {
+  format: 'qamar-project-backup';
+  version: 1 | 2;
+  exportedAt: number;
+  project: Project;
+}
+
+const VALID_FPS: readonly FrameRate[] = [24, 30, 60];
+const VALID_LAYER_TYPES = new Set(['image', 'paint', 'shape', 'group', 'text']);
+const VALID_EASING_KINDS = new Set<EasingKind>([
+  'linear',
+  'cubicBezier',
+  'bounce',
+  'elastic',
+  'sineWave',
+  'overshoot',
+]);
+
+export function serializeProjectToJson(project: Project): string {
+  const payload: ProjectBackupFile = {
+    format: 'qamar-project-backup',
+    version: 2,
+    exportedAt: Date.now(),
+    project,
+  };
+  return JSON.stringify(payload, null, 2);
+}
+
+export function parseProjectFromJson(rawJson: string): Project {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(rawJson);
+  } catch {
+    throw new Error('Invalid JSON file. Please choose a valid Qamar .json backup.');
+  }
+
+  if (!parsed || typeof parsed !== 'object') {
+    throw new Error('Backup file is empty or corrupted.');
+  }
+
+  const record = parsed as Record<string, unknown>;
+  const candidate =
+    record.format === 'qamar-project-backup' && record.project
+      ? (record.project as Record<string, unknown>)
+      : record;
+
+  return validateProjectObject(candidate);
+}
+
+export function validateProjectObject(obj: Record<string, unknown>): Project {
+  if (typeof obj.name !== 'string' || obj.name.trim().length === 0) {
+    throw new Error('Project backup is missing a valid project name.');
+  }
+
+  const width = Number(obj.width);
+  const height = Number(obj.height);
+  if (!Number.isFinite(width) || width < 64 || width > 4096) {
+    throw new Error('Project width must be between 64 and 4096 pixels.');
+  }
+  if (!Number.isFinite(height) || height < 64 || height > 4096) {
+    throw new Error('Project height must be between 64 and 4096 pixels.');
+  }
+
+  const fps = Number(obj.fps) as FrameRate;
+  if (!VALID_FPS.includes(fps)) {
+    throw new Error('Project frame rate must be 24, 30, or 60 FPS.');
+  }
+
+  const rootCompositionId =
+    typeof obj.rootCompositionId === 'string' ? obj.rootCompositionId : '';
+  if (!rootCompositionId) {
+    throw new Error('Project backup is missing rootCompositionId.');
+  }
+
+  const rawComps = obj.compositions;
+  if (!rawComps || typeof rawComps !== 'object' || Array.isArray(rawComps)) {
+    throw new Error('Project backup is missing compositions.');
+  }
+
+  const compositions: Record<string, Composition> = {};
+  for (const [compId, rawComp] of Object.entries(rawComps as Record<string, unknown>)) {
+    compositions[compId] = validateComposition(compId, rawComp, width, height);
+  }
+
+  if (!compositions[rootCompositionId]) {
+    throw new Error('Root composition was not found in project compositions.');
+  }
+
+  const assets: Record<string, RasterAsset> = {};
+  if (obj.assets && typeof obj.assets === 'object' && !Array.isArray(obj.assets)) {
+    for (const [assetId, rawAsset] of Object.entries(obj.assets as Record<string, unknown>)) {
+      if (rawAsset && typeof rawAsset === 'object') {
+        const a = rawAsset as Record<string, unknown>;
+        if (typeof a.dataUrl === 'string' && a.dataUrl.startsWith('data:image/')) {
+          assets[assetId] = {
+            id: typeof a.id === 'string' ? a.id : assetId,
+            name: typeof a.name === 'string' ? a.name : 'Asset',
+            width: Math.max(1, Number(a.width) || width),
+            height: Math.max(1, Number(a.height) || height),
+            dataUrl: a.dataUrl,
+          };
+        }
+      }
+    }
+  }
+
+  const now = Date.now();
+  return {
+    id: typeof obj.id === 'string' && obj.id ? obj.id : `proj_${now}`,
+    schemaVersion: 2,
+    name: obj.name.trim(),
+    width: Math.round(width),
+    height: Math.round(height),
+    fps,
+    durationFrames: Math.max(1, Math.round(Number(obj.durationFrames) || fps * 4)),
+    backgroundColor: typeof obj.backgroundColor === 'string' ? obj.backgroundColor : '#0B0F19',
+    transparentBackground: Boolean(obj.transparentBackground),
+    rootCompositionId,
+    compositions,
+    assets,
+    createdAt: Number(obj.createdAt) || now,
+    updatedAt: Number(obj.updatedAt) || now,
+    thumbnailDataUrl:
+      typeof obj.thumbnailDataUrl === 'string' && obj.thumbnailDataUrl.startsWith('data:image/')
+        ? obj.thumbnailDataUrl
+        : undefined,
+  };
+}
+
+function validateComposition(
+  compId: string,
+  rawComp: unknown,
+  fallbackW: number,
+  fallbackH: number
+): Composition {
+  if (!rawComp || typeof rawComp !== 'object') {
+    throw new Error(`Invalid composition: ${compId}`);
+  }
+  const c = rawComp as Record<string, unknown>;
+  const layers: Layer[] = Array.isArray(c.layers)
+    ? c.layers.map((rawLayer, index) => validateLayer(rawLayer, index))
+    : [];
+
+  return {
+    id: typeof c.id === 'string' ? c.id : compId,
+    name: typeof c.name === 'string' && c.name ? c.name : 'Composition',
+    width: Math.max(64, Math.round(Number(c.width) || fallbackW)),
+    height: Math.max(64, Math.round(Number(c.height) || fallbackH)),
+    layers,
+  };
+}
+
+function validateEasing(raw: unknown): EasingCurve {
+  if (!raw || typeof raw !== 'object') return { ...DEFAULT_EASING_CURVE };
+  const e = raw as Record<string, unknown>;
+  const kind: EasingKind =
+    typeof e.kind === 'string' && VALID_EASING_KINDS.has(e.kind as EasingKind)
+      ? (e.kind as EasingKind)
+      : 'cubicBezier';
+  const b = Array.isArray(e.bezier) && e.bezier.length === 4
+    ? ([
+        Number(e.bezier[0]) || 0.42,
+        Number(e.bezier[1]) || 0,
+        Number(e.bezier[2]) || 0.58,
+        Number(e.bezier[3]) || 1,
+      ] as [number, number, number, number])
+    : ([...DEFAULT_EASING_CURVE.bezier] as [number, number, number, number]);
+
+  return {
+    kind,
+    bezier: b,
+    frequency: Number.isFinite(Number(e.frequency)) ? Number(e.frequency) : 2,
+    amplitude: Number.isFinite(Number(e.amplitude)) ? Number(e.amplitude) : 0.65,
+    damping: Number.isFinite(Number(e.damping)) ? Number(e.damping) : 0.35,
+  };
+}
+
+function validateKeyframes(raw: unknown): LayerKeyframes | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const result: LayerKeyframes = {};
+  const record = raw as Record<string, unknown>;
+  let hasAny = false;
+
+  for (const prop of ANIMATABLE_PROPERTIES) {
+    const arr = record[prop];
+    if (!Array.isArray(arr) || arr.length === 0) continue;
+    const validTrack: Keyframe[] = [];
+    arr.forEach((item, idx) => {
+      if (!item || typeof item !== 'object') return;
+      const k = item as Record<string, unknown>;
+      const frame = Number(k.frame);
+      const value = Number(k.value);
+      if (!Number.isFinite(frame) || !Number.isFinite(value)) return;
+      validTrack.push({
+        id: typeof k.id === 'string' && k.id ? k.id : `kf_${prop}_${idx}`,
+        frame: Math.max(0, Math.round(frame)),
+        value,
+        easing: validateEasing(k.easing),
+      });
+    });
+    if (validTrack.length > 0) {
+      validTrack.sort((a, b) => a.frame - b.frame);
+      result[prop as AnimatableProperty] = validTrack;
+      hasAny = true;
+    }
+  }
+  return hasAny ? result : undefined;
+}
+
+function validateModifiers(raw: unknown): MotionModifier[] | undefined {
+  if (!Array.isArray(raw) || raw.length === 0) return undefined;
+  const list: MotionModifier[] = [];
+  raw.forEach((item, idx) => {
+    if (!item || typeof item !== 'object') return;
+    const m = item as Record<string, unknown>;
+    const id = typeof m.id === 'string' && m.id ? m.id : `mod_${idx}`;
+    const enabled = m.enabled !== false;
+    if (m.type === 'swing') {
+      list.push({
+        id,
+        type: 'swing',
+        enabled,
+        frequency: Number.isFinite(Number(m.frequency)) ? Number(m.frequency) : 1,
+        minAngle: Number.isFinite(Number(m.minAngle)) ? Number(m.minAngle) : -15,
+        maxAngle: Number.isFinite(Number(m.maxAngle)) ? Number(m.maxAngle) : 15,
+        phase: Number.isFinite(Number(m.phase)) ? Number(m.phase) : 0,
+      });
+    } else if (m.type === 'oscillate') {
+      const axis = m.axis === 'x' || m.axis === 'both' ? m.axis : 'y';
+      list.push({
+        id,
+        type: 'oscillate',
+        enabled,
+        axis,
+        frequency: Number.isFinite(Number(m.frequency)) ? Number(m.frequency) : 0.8,
+        amplitude: Number.isFinite(Number(m.amplitude)) ? Number(m.amplitude) : 18,
+        phase: Number.isFinite(Number(m.phase)) ? Number(m.phase) : 0,
+      });
+    } else if (m.type === 'wiggle') {
+      list.push({
+        id,
+        type: 'wiggle',
+        enabled,
+        frequency: Number.isFinite(Number(m.frequency)) ? Number(m.frequency) : 4,
+        posAmplitude: Number.isFinite(Number(m.posAmplitude)) ? Number(m.posAmplitude) : 8,
+        rotAmplitude: Number.isFinite(Number(m.rotAmplitude)) ? Number(m.rotAmplitude) : 3,
+        seed: Number.isFinite(Number(m.seed)) ? Number(m.seed) : 1,
+      });
+    }
+  });
+  return list.length > 0 ? list : undefined;
+}
+
+function validateTextStyle(raw: unknown): TextStyle | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const t = raw as Record<string, unknown>;
+  return {
+    content: typeof t.content === 'string' ? t.content : DEFAULT_TEXT_STYLE.content,
+    fontFamily: typeof t.fontFamily === 'string' ? t.fontFamily : DEFAULT_TEXT_STYLE.fontFamily,
+    fontSize: Math.max(8, Math.min(400, Number(t.fontSize) || DEFAULT_TEXT_STYLE.fontSize)),
+    fontWeight: t.fontWeight === 400 || t.fontWeight === 600 || t.fontWeight === 700 ? t.fontWeight : 700,
+    letterSpacing: Number.isFinite(Number(t.letterSpacing)) ? Number(t.letterSpacing) : 0,
+    lineHeight: Number.isFinite(Number(t.lineHeight)) ? Number(t.lineHeight) : 1.25,
+    align: t.align === 'left' || t.align === 'right' ? t.align : 'center',
+    fillColor: typeof t.fillColor === 'string' ? t.fillColor : DEFAULT_TEXT_STYLE.fillColor,
+    strokeColor: typeof t.strokeColor === 'string' ? t.strokeColor : DEFAULT_TEXT_STYLE.strokeColor,
+    strokeWidth: Math.max(0, Number(t.strokeWidth) || 0),
+    shadowEnabled: Boolean(t.shadowEnabled),
+    shadowColor: typeof t.shadowColor === 'string' ? t.shadowColor : DEFAULT_TEXT_STYLE.shadowColor,
+    shadowBlur: Math.max(0, Number(t.shadowBlur) || 0),
+    shadowOffsetX: Number.isFinite(Number(t.shadowOffsetX)) ? Number(t.shadowOffsetX) : 0,
+    shadowOffsetY: Number.isFinite(Number(t.shadowOffsetY)) ? Number(t.shadowOffsetY) : 6,
+  };
+}
+
+function validateLayer(rawLayer: unknown, index: number): Layer {
+  if (!rawLayer || typeof rawLayer !== 'object') {
+    throw new Error(`Invalid layer at index ${index}`);
+  }
+  const l = rawLayer as Record<string, unknown>;
+  const type = typeof l.type === 'string' && VALID_LAYER_TYPES.has(l.type) ? l.type : 'shape';
+  const width = Math.max(1, Number(l.width) || 200);
+  const height = Math.max(1, Number(l.height) || 200);
+  const t = (l.transform && typeof l.transform === 'object'
+    ? (l.transform as Record<string, unknown>)
+    : {}) as Record<string, unknown>;
+
+  return {
+    id: typeof l.id === 'string' && l.id ? l.id : `layer_${index}`,
+    name: typeof l.name === 'string' && l.name ? l.name : `Layer ${index + 1}`,
+    type: type as Layer['type'],
+    visible: l.visible !== false,
+    locked: Boolean(l.locked),
+    alphaLock: Boolean(l.alphaLock),
+    opacity: clamp01(typeof l.opacity === 'number' ? l.opacity : 1),
+    parentId: typeof l.parentId === 'string' ? l.parentId : null,
+    width,
+    height,
+    transform: {
+      x: Number.isFinite(Number(t.x)) ? Number(t.x) : 0,
+      y: Number.isFinite(Number(t.y)) ? Number(t.y) : 0,
+      scaleX: Number.isFinite(Number(t.scaleX)) ? Number(t.scaleX) : 1,
+      scaleY: Number.isFinite(Number(t.scaleY)) ? Number(t.scaleY) : 1,
+      rotation: Number.isFinite(Number(t.rotation)) ? Number(t.rotation) : 0,
+      anchorX: Number.isFinite(Number(t.anchorX)) ? Number(t.anchorX) : width / 2,
+      anchorY: Number.isFinite(Number(t.anchorY)) ? Number(t.anchorY) : height / 2,
+    },
+    assetId: typeof l.assetId === 'string' ? l.assetId : undefined,
+    shapeKind: typeof l.shapeKind === 'string' ? (l.shapeKind as Layer['shapeKind']) : undefined,
+    fillColor: typeof l.fillColor === 'string' ? l.fillColor : undefined,
+    strokeColor: typeof l.strokeColor === 'string' ? l.strokeColor : undefined,
+    strokeWidth: typeof l.strokeWidth === 'number' ? l.strokeWidth : undefined,
+    cornerRadius: typeof l.cornerRadius === 'number' ? l.cornerRadius : undefined,
+    textStyle: type === 'text' ? validateTextStyle(l.textStyle) ?? { ...DEFAULT_TEXT_STYLE } : undefined,
+    compositionId: typeof l.compositionId === 'string' ? l.compositionId : undefined,
+    expanded: Boolean(l.expanded),
+    markers: Array.isArray(l.markers)
+      ? l.markers.filter((m): m is number => typeof m === 'number' && Number.isFinite(m))
+      : undefined,
+    keyframes: validateKeyframes(l.keyframes),
+    modifiers: validateModifiers(l.modifiers),
+  };
+}
+
+function clamp01(n: number): number {
+  if (!Number.isFinite(n)) return 1;
+  return Math.max(0, Math.min(1, n));
+}
+
+export function countAllLayers(project: Project): number {
+  let count = 0;
+  for (const comp of Object.values(project.compositions)) {
+    count += comp.layers.length;
+  }
+  return count;
+}

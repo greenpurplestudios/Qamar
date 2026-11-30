@@ -1,0 +1,338 @@
+import React, { useRef, useState } from 'react';
+import {
+  Copy,
+  Download,
+  FolderOpen,
+  Plus,
+  Trash2,
+  Upload,
+} from 'lucide-react';
+import { useProjectStore } from '../store/useProjectStore';
+import { NewProjectModal } from './NewProjectModal';
+import { QamarLogo } from './QamarLogo';
+
+function formatRelativeTime(timestamp: number): string {
+  const diffSec = Math.max(0, Math.floor((Date.now() - timestamp) / 1000));
+  if (diffSec < 60) return 'Just now';
+  const diffMin = Math.floor(diffSec / 60);
+  if (diffMin < 60) return `${diffMin}m ago`;
+  const diffHr = Math.floor(diffMin / 60);
+  if (diffHr < 24) return `${diffHr}h ago`;
+  const date = new Date(timestamp);
+  return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+}
+
+function downloadJsonFile(filename: string, content: string): void {
+  const blob = new Blob([content], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
+export const ProjectHub: React.FC = () => {
+  const projects = useProjectStore((s) => s.projects);
+  const loadingHub = useProjectStore((s) => s.loadingHub);
+  const notice = useProjectStore((s) => s.notice);
+  const clearNotice = useProjectStore((s) => s.clearNotice);
+  const setNotice = useProjectStore((s) => s.setNotice);
+  const createNewProject = useProjectStore((s) => s.createNewProject);
+  const openProject = useProjectStore((s) => s.openProject);
+  const deleteSavedProject = useProjectStore((s) => s.deleteSavedProject);
+  const duplicateSavedProject = useProjectStore((s) => s.duplicateSavedProject);
+  const importProjectJson = useProjectStore((s) => s.importProjectJson);
+  const exportSavedProjectJson = useProjectStore((s) => s.exportSavedProjectJson);
+
+  const [newModalOpen, setNewModalOpen] = useState(false);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const importInputRef = useRef<HTMLInputElement | null>(null);
+
+  const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const text = await file.text();
+      await importProjectJson(text);
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : 'Failed to import JSON project.');
+    }
+  };
+
+  const handleExportProject = async (id: string, name: string) => {
+    const json = await exportSavedProjectJson(id);
+    if (!json) return;
+    const safeName =
+      name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') ||
+      'qamar-project';
+    downloadJsonFile(`${safeName}.qamar.json`, json);
+    setNotice(`Exported "${name}" backup.`);
+  };
+
+  return (
+    <div className="h-full w-full flex flex-col bg-[#0B0F19] text-[#F8FAFC] overflow-y-auto">
+      {/* Glassmorphic Studio Top Bar with Custom Qamar Logo + Built for Maryam Pill */}
+      <header className="sticky top-0 z-20 flex items-center justify-between gap-4 px-5 sm:px-8 h-16 qamar-glass border-b border-[#2A3654]">
+        <QamarLogo size="md" showSubtitlePill />
+
+        <div className="flex items-center gap-2.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => setNewModalOpen(true)}
+            className="min-h-[42px] px-4 rounded-xl bg-[#8B5CF6] hover:bg-[#7C3AED] qamar-active-glow text-sm font-semibold text-[#F8FAFC] inline-flex items-center gap-2 transition-all active:scale-95 whitespace-nowrap shrink-0"
+          >
+            <Plus className="w-4 h-4" />
+            New Project
+          </button>
+        </div>
+      </header>
+
+      <input
+        ref={importInputRef}
+        type="file"
+        accept=".json,application/json"
+        aria-label="Import Qamar project JSON backup"
+        onChange={handleImportFile}
+        className="hidden"
+      />
+
+      <main className="flex-1 w-full max-w-6xl mx-auto px-5 sm:px-8 py-8 sm:py-10">
+        {/* Studio Intro */}
+        <section className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-8 border-b border-[#2A3654]">
+          <div>
+            <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#F8FAFC] text-balance">
+              Qamar Studio
+            </h1>
+            <p className="mt-1.5 text-sm text-[#94A3B8]">
+              Local-first 2D motion graphics, rigging, keyframe curves &amp; procedural animation workspace
+            </p>
+          </div>
+
+          <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => importInputRef.current?.click()}
+              className="min-h-[44px] px-4 rounded-xl bg-[#131A2A] hover:bg-[#1C253B] border border-[#2A3654] hover:border-[#8B5CF6]/60 text-sm font-medium text-[#F8FAFC] inline-flex items-center gap-2 transition-all active:scale-95 whitespace-nowrap"
+            >
+              <Upload className="w-4 h-4 text-[#94A3B8]" />
+              Import .json
+            </button>
+          </div>
+        </section>
+
+        {notice && (
+          <div className="mt-5 flex items-center justify-between gap-4 px-4 py-3 rounded-xl bg-[#1C253B] border border-[#8B5CF6]/50 text-sm text-[#F8FAFC]">
+            <span>{notice}</span>
+            <button
+              type="button"
+              onClick={clearNotice}
+              className="text-xs font-medium text-[#94A3B8] hover:text-[#F8FAFC] px-2 py-1"
+            >
+              Dismiss
+            </button>
+          </div>
+        )}
+
+        {/* Local Projects Grid */}
+        <section className="mt-8" aria-labelledby="saved-projects-heading">
+          <div className="flex items-baseline justify-between mb-5">
+            <h2
+              id="saved-projects-heading"
+              className="font-display text-base font-semibold text-[#F8FAFC]"
+            >
+              Saved Local Projects
+            </h2>
+            <span className="text-xs font-mono text-[#94A3B8]">
+              {projects.length} {projects.length === 1 ? 'project' : 'projects'} on device
+            </span>
+          </div>
+
+          {loadingHub ? (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+              {[0, 1, 2].map((idx) => (
+                <div
+                  key={idx}
+                  className="rounded-2xl bg-[#131A2A] border border-[#2A3654] overflow-hidden animate-pulse"
+                >
+                  <div className="h-44 bg-[#1C253B]" />
+                  <div className="p-4 space-y-2">
+                    <div className="h-4 w-2/3 bg-[#1C253B] rounded" />
+                    <div className="h-3 w-1/2 bg-[#1C253B] rounded" />
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : projects.length === 0 ? (
+            <div className="rounded-2xl bg-[#131A2A] border border-[#2A3654] px-6 py-14 text-center">
+              <FolderOpen className="w-10 h-10 text-[#94A3B8] mx-auto mb-3" />
+              <h3 className="font-display text-base font-semibold text-[#F8FAFC]">
+                No local projects yet
+              </h3>
+              <p className="text-sm text-[#94A3B8] mt-1 max-w-sm mx-auto">
+                Create a new composition or import a Qamar .json backup stored on your device.
+              </p>
+              <button
+                type="button"
+                onClick={() => setNewModalOpen(true)}
+                className="mt-5 min-h-[44px] px-5 rounded-xl bg-[#8B5CF6] hover:bg-[#7C3AED] text-sm font-semibold text-[#F8FAFC] inline-flex items-center gap-2 transition-colors"
+              >
+                <Plus className="w-4 h-4" />
+                Create First Project
+              </button>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+              {projects.map((proj) => {
+                const isConfirmingDelete = confirmDeleteId === proj.id;
+                return (
+                  <article
+                    key={proj.id}
+                    className="group rounded-2xl bg-[#131A2A] border border-[#2A3654] hover:border-[#8B5CF6]/70 hover:-translate-y-0.5 hover:shadow-xl hover:shadow-[#8B5CF6]/12 transition-all duration-200 overflow-hidden flex flex-col"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => openProject(proj.id)}
+                      aria-label={`Open project ${proj.name}`}
+                      className="relative h-44 w-full overflow-hidden border-b border-[#2A3654] flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8B5CF6]"
+                      style={
+                        proj.transparentBackground
+                          ? undefined
+                          : { backgroundColor: proj.backgroundColor }
+                      }
+                    >
+                      {proj.thumbnailDataUrl ? (
+                        <img
+                          src={proj.thumbnailDataUrl}
+                          alt={`${proj.name} preview`}
+                          className="w-full h-full object-contain bg-[#0B0F19] group-hover:scale-[1.02] transition-transform duration-200"
+                        />
+                      ) : (
+                        <div
+                          className={`w-full h-full flex items-center justify-center ${
+                            proj.transparentBackground ? 'qamar-checkerboard' : ''
+                          }`}
+                        >
+                          <div className="flex flex-col items-center gap-2.5">
+                            <svg
+                              width="46"
+                              height="46"
+                              viewBox="0 0 32 32"
+                              fill="none"
+                              aria-hidden="true"
+                              className="group-hover:scale-105 transition-transform duration-200"
+                            >
+                              <path
+                                d="M21.2 19.8A8.6 8.6 0 0 1 11.4 9.2a8.6 8.6 0 1 0 9.8 10.6Z"
+                                fill="#FBBF24"
+                                fillOpacity="0.9"
+                              />
+                              <path
+                                d="M19.8 7.6L24.4 12.2L17.9 18.7L13.8 19.6L14.7 15.5L19.8 7.6Z"
+                                fill="#8B5CF6"
+                              />
+                              <circle cx="19.6" cy="12.4" r="1.4" fill="#F8FAFC" />
+                            </svg>
+                            <span className="font-mono text-xs text-[#94A3B8]">
+                              {proj.width} × {proj.height}
+                            </span>
+                          </div>
+                        </div>
+                      )}
+                    </button>
+
+                    <div className="p-4 flex-1 flex flex-col justify-between gap-3">
+                      <div>
+                        <button
+                          type="button"
+                          onClick={() => openProject(proj.id)}
+                          className="text-left font-display text-base font-semibold text-[#F8FAFC] hover:text-[#A78BFA] transition-colors truncate block w-full"
+                        >
+                          {proj.name}
+                        </button>
+                        <div className="mt-1 flex items-center flex-wrap gap-1.5 text-xs text-[#94A3B8] font-mono">
+                          <span>
+                            {proj.width}×{proj.height}
+                          </span>
+                          <span aria-hidden="true">·</span>
+                          <span>{proj.fps} FPS</span>
+                          <span aria-hidden="true">·</span>
+                          <span>{proj.layerCount} layers</span>
+                          <span aria-hidden="true">·</span>
+                          <span className="font-sans">{formatRelativeTime(proj.updatedAt)}</span>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center justify-between pt-2 border-t border-[#2A3654]/70">
+                        <button
+                          type="button"
+                          onClick={() => openProject(proj.id)}
+                          className="min-h-[40px] px-3.5 rounded-lg bg-[#1C253B] hover:bg-[#8B5CF6] text-xs font-semibold text-[#F8FAFC] transition-colors whitespace-nowrap"
+                        >
+                          Open Studio
+                        </button>
+
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => handleExportProject(proj.id, proj.name)}
+                            aria-label={`Export ${proj.name} as JSON`}
+                            title="Export .json backup"
+                            className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg text-[#94A3B8] hover:text-[#F8FAFC] hover:bg-[#1C253B] transition-colors"
+                          >
+                            <Download className="w-4 h-4" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => duplicateSavedProject(proj.id)}
+                            aria-label={`Duplicate ${proj.name}`}
+                            title="Duplicate project"
+                            className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg text-[#94A3B8] hover:text-[#F8FAFC] hover:bg-[#1C253B] transition-colors"
+                          >
+                            <Copy className="w-4 h-4" />
+                          </button>
+                          {isConfirmingDelete ? (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                void deleteSavedProject(proj.id);
+                                setConfirmDeleteId(null);
+                              }}
+                              aria-label={`Confirm delete ${proj.name}`}
+                              className="min-h-[40px] px-2.5 rounded-lg bg-[#FB7185]/20 border border-[#FB7185] text-xs font-semibold text-[#FB7185] whitespace-nowrap"
+                            >
+                              Delete?
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteId(proj.id)}
+                              aria-label={`Delete ${proj.name}`}
+                              title="Delete project"
+                              className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg text-[#94A3B8] hover:text-[#FB7185] hover:bg-[#1C253B] transition-colors"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          )}
+        </section>
+      </main>
+
+      <NewProjectModal
+        open={newModalOpen}
+        onClose={() => setNewModalOpen(false)}
+        onCreate={createNewProject}
+      />
+    </div>
+  );
+};

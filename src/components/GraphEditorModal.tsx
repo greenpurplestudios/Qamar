@@ -1,0 +1,667 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Activity,
+  Check,
+  ClipboardPaste,
+  Copy,
+  RotateCcw,
+  Waves,
+  X,
+} from 'lucide-react';
+import type { AnimatableProperty, EasingCurve, EasingKind } from '../types/qamar';
+import { useProjectStore } from '../store/useProjectStore';
+import { useTimelineStore } from '../store/useTimelineStore';
+import {
+  DEFAULT_EASING_CURVE,
+  EASING_PRESETS,
+  evaluateEasingCurve,
+  sampleEasingCurve,
+  sortKeyframes,
+} from '../engine/animationEvaluator';
+import { roundTo } from '../engine/transformMath';
+
+const PROPERTY_LABELS: Record<AnimatableProperty, string> = {
+  x: 'Position X',
+  y: 'Position Y',
+  scaleX: 'Scale X',
+  scaleY: 'Scale Y',
+  rotation: 'Rotation',
+  opacity: 'Opacity',
+  anchorX: 'Pivot X',
+  anchorY: 'Pivot Y',
+};
+
+const SVG_W = 360;
+const SVG_H = 224;
+const PAD_X = 34;
+const PAD_Y = 38;
+const PLOT_W = SVG_W - PAD_X * 2;
+const PLOT_H = SVG_H - PAD_Y * 2;
+
+// Vertical mapping maps v in [-0.45, 1.45] cleanly inside SVG_H
+const V_MIN = -0.45;
+const V_MAX = 1.45;
+
+function toSvgX(t: number): number {
+  return PAD_X + t * PLOT_W;
+}
+
+function toSvgY(v: number): number {
+  const norm = (v - V_MIN) / (V_MAX - V_MIN);
+  return SVG_H - PAD_Y * 0.45 - norm * (SVG_H - PAD_Y * 0.9);
+}
+
+function fromSvgCoords(
+  svgX: number,
+  svgY: number
+): { t: number; v: number } {
+  const t = Math.max(0, Math.min(1, (svgX - PAD_X) / PLOT_W));
+  const usableH = SVG_H - PAD_Y * 0.9;
+  const norm = (SVG_H - PAD_Y * 0.45 - svgY) / usableH;
+  const v = Math.max(-0.55, Math.min(1.55, V_MIN + norm * (V_MAX - V_MIN)));
+  return { t: roundTo(t, 2), v: roundTo(v, 2) };
+}
+
+function sliderPct(value: number, min: number, max: number): string {
+  const pct = ((value - min) / Math.max(1e-5, max - min)) * 100;
+  return `${Math.max(0, Math.min(100, pct))}%`;
+}
+
+export const GraphEditorModal: React.FC = () => {
+  const graphEditorOpen = useTimelineStore((s) => s.graphEditorOpen);
+  const selectedKeyframe = useTimelineStore((s) => s.selectedKeyframe);
+  const closeGraphEditor = useTimelineStore((s) => s.closeGraphEditor);
+  const copiedCurve = useTimelineStore((s) => s.copiedCurve);
+  const setCopiedCurve = useTimelineStore((s) => s.setCopiedCurve);
+
+  const activeProject = useProjectStore((s) => s.activeProject);
+  const compositionStack = useProjectStore((s) => s.compositionStack);
+  const updateKeyframeEasing = useProjectStore((s) => s.updateKeyframeEasing);
+  const pushHistorySnapshot = useProjectStore((s) => s.pushHistorySnapshot);
+  const setNotice = useProjectStore((s) => s.setNotice);
+
+  const svgRef = useRef<SVGSVGElement | null>(null);
+  const [draggingHandle, setDraggingHandle] = useState<'p1' | 'p2' | null>(null);
+  const [copiedFeedback, setCopiedFeedback] = useState(false);
+  const [previewT, setPreviewT] = useState(0);
+
+  // Smooth live motion preview dot while graph editor is open
+  useEffect(() => {
+    if (!graphEditorOpen) return;
+    let rafId = 0;
+    let start = performance.now();
+    const cycleMs = 1650;
+
+    const tick = (now: number) => {
+      const elapsed = (now - start) % cycleMs;
+      // Hold briefly at end for clarity
+      const rawT = Math.min(1, elapsed / (cycleMs * 0.8));
+      setPreviewT(rawT);
+      rafId = requestAnimationFrame(tick);
+    };
+    rafId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafId);
+  }, [graphEditorOpen]);
+
+  // Resolve target keyframe + its span partner
+  const resolved = useMemo(() => {
+    if (!activeProject || !selectedKeyframe) return null;
+    const compId =
+      compositionStack[compositionStack.length - 1] ?? activeProject.rootCompositionId;
+    const comp = activeProject.compositions[compId];
+    if (!comp) return null;
+    const layer = comp.layers.find((l) => l.id === selectedKeyframe.layerId);
+    if (!layer) return null;
+    const rawTrack = layer.keyframes?.[selectedKeyframe.property];
+    if (!rawTrack || rawTrack.length === 0) return null;
+
+    const sorted = sortKeyframes(rawTrack);
+    let idx = sorted.findIndex((k) => k.id === selectedKeyframe.keyframeId);
+    if (idx === -1) return null;
+
+    // If user clicked the final keyframe in a multi-keyframe track, edit the incoming span (prev -> last)
+    if (idx === sorted.length - 1 && sorted.length >= 2) {
+      idx = sorted.length - 2;
+    }
+
+    const startKf = sorted[idx];
+    const endKf = sorted[idx + 1] ?? null;
+
+    return {
+      layer,
+      property: selectedKeyframe.property,
+      startKf,
+      endKf,
+      curve: startKf.easing ?? DEFAULT_EASING_CURVE,
+    };
+  }, [activeProject, compositionStack, selectedKeyframe]);
+
+  if (!graphEditorOpen || !resolved) return null;
+
+  const { layer, property, startKf, endKf, curve } = resolved;
+
+  const applyCurve = (next: EasingCurve, recordHistory = false) => {
+    updateKeyframeEasing(layer.id, property, startKf.id, next, recordHistory);
+  };
+
+  const sampledPoints = sampleEasingCurve(curve, 96);
+  const pathD = sampledPoints
+    .map(
+      (pt, i) =>
+        `${i === 0 ? 'M' : 'L'} ${toSvgX(pt.t).toFixed(2)} ${toSvgY(pt.v).toFixed(2)}`
+    )
+    .join(' ');
+
+  const previewVal = evaluateEasingCurve(previewT, curve);
+  const previewDotX = toSvgX(previewT);
+  const previewDotY = toSvgY(previewVal);
+
+  const [x1, y1, x2, y2] = curve.bezier;
+  const p1Svg = { x: toSvgX(x1), y: toSvgY(y1) };
+  const p2Svg = { x: toSvgX(x2), y: toSvgY(y2) };
+  const startSvg = { x: toSvgX(0), y: toSvgY(0) };
+  const endSvg = { x: toSvgX(1), y: toSvgY(1) };
+
+  const handleSvgPointerMove = (e: React.PointerEvent<SVGSVGElement>) => {
+    if (!draggingHandle || !svgRef.current) return;
+    const rect = svgRef.current.getBoundingClientRect();
+    const sx = ((e.clientX - rect.left) / Math.max(1, rect.width)) * SVG_W;
+    const sy = ((e.clientY - rect.top) / Math.max(1, rect.height)) * SVG_H;
+    const { t, v } = fromSvgCoords(sx, sy);
+
+    const nextBezier: [number, number, number, number] =
+      draggingHandle === 'p1' ? [t, v, x2, y2] : [x1, y1, t, v];
+
+    applyCurve(
+      {
+        ...curve,
+        kind: 'cubicBezier',
+        bezier: nextBezier,
+      },
+      false
+    );
+  };
+
+  const handleCopyCurve = () => {
+    setCopiedCurve(curve);
+    setCopiedFeedback(true);
+    setNotice(`Copied ${curve.kind} curve from ${layer.name}.`);
+    window.setTimeout(() => setCopiedFeedback(false), 1600);
+  };
+
+  const handlePasteCurve = () => {
+    if (!copiedCurve) return;
+    applyCurve(structuredClone(copiedCurve), true);
+    setNotice(`Pasted easing curve onto ${layer.name} (${PROPERTY_LABELS[property]}).`);
+  };
+
+  const isWaveOrPhysics =
+    curve.kind === 'bounce' ||
+    curve.kind === 'elastic' ||
+    curve.kind === 'sineWave' ||
+    curve.kind === 'overshoot';
+
+  const setKind = (kind: EasingKind) => {
+    if (kind === 'cubicBezier') {
+      applyCurve({ ...curve, kind: 'cubicBezier' }, true);
+      return;
+    }
+    const presetEntry = Object.values(EASING_PRESETS).find((p) => p.curve.kind === kind);
+    if (presetEntry) {
+      applyCurve(structuredClone(presetEntry.curve), true);
+    }
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#0B0F19]/75 backdrop-blur-sm p-0 sm:p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Easing and Wave Graph Editor"
+      data-testid="graph-editor-modal"
+    >
+      <div className="w-full sm:max-w-xl max-h-[92vh] overflow-y-auto rounded-t-3xl sm:rounded-2xl bg-[#131A2A] border border-[#2A3654] shadow-2xl flex flex-col">
+        {/* Header */}
+        <div className="flex items-center justify-between gap-3 px-4 sm:px-5 py-3.5 border-b border-[#2A3654] bg-[#1C253B]/70">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <Waves className="w-4 h-4 text-[#8B5CF6] shrink-0" />
+              <h2 className="font-display text-sm sm:text-base font-bold text-[#F8FAFC] truncate">
+                Easing &amp; Wave Graph Editor
+              </h2>
+            </div>
+            <p className="text-[11px] font-mono text-[#94A3B8] mt-0.5 truncate">
+              {layer.name} · {PROPERTY_LABELS[property]} · F{' '}
+              {String(startKf.frame).padStart(3, '0')}
+              {endKf ? ` → F ${String(endKf.frame).padStart(3, '0')}` : ' (Outgoing)'}
+            </p>
+          </div>
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={handleCopyCurve}
+              aria-label="Copy easing curve"
+              className="min-h-[36px] px-2.5 rounded-lg bg-[#1C253B] hover:bg-[#8B5CF6]/20 border border-[#2A3654] hover:border-[#8B5CF6] text-xs font-medium text-[#F8FAFC] inline-flex items-center gap-1.5 transition-colors"
+            >
+              {copiedFeedback ? (
+                <Check className="w-3.5 h-3.5 text-[#34D399]" />
+              ) : (
+                <Copy className="w-3.5 h-3.5 text-[#94A3B8]" />
+              )}
+              <span>{copiedFeedback ? 'Copied' : 'Copy Curve'}</span>
+            </button>
+
+            <button
+              type="button"
+              disabled={!copiedCurve}
+              onClick={handlePasteCurve}
+              aria-label="Paste easing curve"
+              className="min-h-[36px] px-2.5 rounded-lg bg-[#1C253B] hover:bg-[#8B5CF6]/20 border border-[#2A3654] hover:border-[#8B5CF6] text-xs font-medium text-[#F8FAFC] inline-flex items-center gap-1.5 disabled:opacity-40 transition-colors"
+            >
+              <ClipboardPaste className="w-3.5 h-3.5 text-[#FBBF24]" />
+              <span>Paste</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={closeGraphEditor}
+              aria-label="Close graph editor"
+              className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg text-[#94A3B8] hover:text-[#F8FAFC] hover:bg-[#1C253B] transition-colors"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+
+        {/* Body */}
+        <div className="p-4 sm:p-5 space-y-4">
+          {/* Interactive Graph + Live Vertical Motion Bar */}
+          <div className="flex items-stretch gap-3">
+            <div className="relative flex-1 rounded-xl bg-[#0B0F19] border border-[#2A3654] overflow-hidden">
+              <svg
+                ref={svgRef}
+                viewBox={`0 0 ${SVG_W} ${SVG_H}`}
+                className="w-full h-52 sm:h-56 touch-none select-none block"
+                onPointerMove={handleSvgPointerMove}
+                onPointerUp={() => setDraggingHandle(null)}
+                onPointerCancel={() => setDraggingHandle(null)}
+              >
+                <defs>
+                  <linearGradient id="qamarCurveGlow" x1="0" y1="0" x2="1" y2="0">
+                    <stop offset="0%" stopColor="#8B5CF6" />
+                    <stop offset="100%" stopColor="#C4B5FD" />
+                  </linearGradient>
+                </defs>
+
+                {/* Grid Lines */}
+                {[0, 0.25, 0.5, 0.75, 1].map((tTick) => (
+                  <line
+                    key={`gx-${tTick}`}
+                    x1={toSvgX(tTick)}
+                    y1={14}
+                    x2={toSvgX(tTick)}
+                    y2={SVG_H - 14}
+                    stroke="#1C253B"
+                    strokeWidth="1"
+                  />
+                ))}
+
+                {/* Baseline 0.0 and Target 1.0 */}
+                <line
+                  x1={PAD_X}
+                  y1={toSvgY(0)}
+                  x2={SVG_W - PAD_X}
+                  y2={toSvgY(0)}
+                  stroke="#2A3654"
+                  strokeWidth="1.2"
+                  strokeDasharray="4 4"
+                />
+                <line
+                  x1={PAD_X}
+                  y1={toSvgY(1)}
+                  x2={SVG_W - PAD_X}
+                  y2={toSvgY(1)}
+                  stroke="#2A3654"
+                  strokeWidth="1.2"
+                  strokeDasharray="4 4"
+                />
+                <text
+                  x={10}
+                  y={toSvgY(1) + 4}
+                  fill="#94A3B8"
+                  fontSize="9"
+                  fontFamily="JetBrains Mono, monospace"
+                >
+                  1.0
+                </text>
+                <text
+                  x={10}
+                  y={toSvgY(0) + 4}
+                  fill="#94A3B8"
+                  fontSize="9"
+                  fontFamily="JetBrains Mono, monospace"
+                >
+                  0.0
+                </text>
+
+                {/* Linear Reference Diagonal */}
+                <line
+                  x1={startSvg.x}
+                  y1={startSvg.y}
+                  x2={endSvg.x}
+                  y2={endSvg.y}
+                  stroke="#2A3654"
+                  strokeWidth="1"
+                  opacity="0.55"
+                />
+
+                {/* Sampled Easing / Wave / Bounce Curve */}
+                <path
+                  d={pathD}
+                  fill="none"
+                  stroke="url(#qamarCurveGlow)"
+                  strokeWidth="3"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+
+                {/* Cubic-Bezier Control Tangent Lines & Draggable Handles */}
+                {curve.kind === 'cubicBezier' && (
+                  <>
+                    <line
+                      x1={startSvg.x}
+                      y1={startSvg.y}
+                      x2={p1Svg.x}
+                      y2={p1Svg.y}
+                      stroke="#FBBF24"
+                      strokeWidth="1.5"
+                      strokeDasharray="3 3"
+                    />
+                    <line
+                      x1={endSvg.x}
+                      y1={endSvg.y}
+                      x2={p2Svg.x}
+                      y2={p2Svg.y}
+                      stroke="#34D399"
+                      strokeWidth="1.5"
+                      strokeDasharray="3 3"
+                    />
+
+                    {/* Handle P1 */}
+                    <circle
+                      cx={p1Svg.x}
+                      cy={p1Svg.y}
+                      r="11"
+                      fill="#FBBF24"
+                      fillOpacity="0.18"
+                      className="cursor-grab active:cursor-grabbing"
+                      onPointerDown={(e) => {
+                        e.stopPropagation();
+                        svgRef.current?.setPointerCapture(e.pointerId);
+                        pushHistorySnapshot('Edit Bezier Handle');
+                        setDraggingHandle('p1');
+                      }}
+                    />
+                    <circle
+                      cx={p1Svg.x}
+                      cy={p1Svg.y}
+                      r="6"
+                      fill="#FBBF24"
+                      stroke="#F8FAFC"
+                      strokeWidth="2"
+                      className="pointer-events-none"
+                    />
+
+                    {/* Handle P2 */}
+                    <circle
+                      cx={p2Svg.x}
+                      cy={p2Svg.y}
+                      r="11"
+                      fill="#34D399"
+                      fillOpacity="0.18"
+                      className="cursor-grab active:cursor-grabbing"
+                      onPointerDown={(e) => {
+                        e.stopPropagation();
+                        svgRef.current?.setPointerCapture(e.pointerId);
+                        pushHistorySnapshot('Edit Bezier Handle');
+                        setDraggingHandle('p2');
+                      }}
+                    />
+                    <circle
+                      cx={p2Svg.x}
+                      cy={p2Svg.y}
+                      r="6"
+                      fill="#34D399"
+                      stroke="#F8FAFC"
+                      strokeWidth="2"
+                      className="pointer-events-none"
+                    />
+                  </>
+                )}
+
+                {/* Start & End Keyframe Nodes */}
+                <rect
+                  x={startSvg.x - 4.5}
+                  y={startSvg.y - 4.5}
+                  width="9"
+                  height="9"
+                  transform={`rotate(45 ${startSvg.x} ${startSvg.y})`}
+                  fill="#FBBF24"
+                  stroke="#F8FAFC"
+                  strokeWidth="1.5"
+                />
+                <rect
+                  x={endSvg.x - 4.5}
+                  y={endSvg.y - 4.5}
+                  width="9"
+                  height="9"
+                  transform={`rotate(45 ${endSvg.x} ${endSvg.y})`}
+                  fill="#FBBF24"
+                  stroke="#F8FAFC"
+                  strokeWidth="1.5"
+                />
+
+                {/* Live Animated Preview Bead */}
+                <circle
+                  cx={previewDotX}
+                  cy={previewDotY}
+                  r="5.5"
+                  fill="#F8FAFC"
+                  stroke="#8B5CF6"
+                  strokeWidth="2.5"
+                />
+              </svg>
+
+              {/* Corner hint */}
+              <div className="pointer-events-none absolute top-2 right-2.5 px-2 py-0.5 rounded-md bg-[#131A2A]/90 border border-[#2A3654] font-mono text-[10px] text-[#94A3B8]">
+                {curve.kind === 'cubicBezier'
+                  ? `bezier(${x1}, ${y1}, ${x2}, ${y2})`
+                  : `${curve.kind} · ${curve.frequency}Hz`}
+              </div>
+            </div>
+
+            {/* Live Vertical Motion Feel Preview Rail */}
+            <div
+              className="w-11 rounded-xl bg-[#0B0F19] border border-[#2A3654] relative overflow-hidden shrink-0 flex flex-col items-center justify-between py-2"
+              aria-hidden="true"
+            >
+              <span className="font-mono text-[9px] text-[#94A3B8]">END</span>
+              <div
+                className="w-5 h-5 rounded-full bg-[#8B5CF6] border-2 border-[#F8FAFC] qamar-active-glow absolute left-1/2 -translate-x-1/2"
+                style={{
+                  top: `${Math.max(
+                    10,
+                    Math.min(
+                      88,
+                      ((toSvgY(previewVal) / SVG_H) * 100)
+                    )
+                  )}%`,
+                  transform: 'translate(-50%, -50%)',
+                }}
+              />
+              <span className="font-mono text-[9px] text-[#94A3B8]">0</span>
+            </div>
+          </div>
+
+          {/* Presets: Bezier + Anime/Gacha Wave/Bounce Curves */}
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-medium text-[#94A3B8] inline-flex items-center gap-1.5">
+                <Activity className="w-3.5 h-3.5 text-[#8B5CF6]" />
+                Curve Presets (Bezier &amp; Anime Wave / Bounce)
+              </span>
+              <button
+                type="button"
+                onClick={() => applyCurve(structuredClone(DEFAULT_EASING_CURVE), true)}
+                className="text-[11px] text-[#94A3B8] hover:text-[#F8FAFC] inline-flex items-center gap-1"
+              >
+                <RotateCcw className="w-3 h-3" />
+                Reset
+              </button>
+            </div>
+
+            <div className="grid grid-cols-3 sm:grid-cols-4 gap-1.5">
+              {Object.entries(EASING_PRESETS).map(([key, preset]) => {
+                const isActive =
+                  curve.kind === preset.curve.kind &&
+                  (curve.kind !== 'cubicBezier' ||
+                    (Math.abs(curve.bezier[0] - preset.curve.bezier[0]) < 0.03 &&
+                      Math.abs(curve.bezier[1] - preset.curve.bezier[1]) < 0.03 &&
+                      Math.abs(curve.bezier[2] - preset.curve.bezier[2]) < 0.03 &&
+                      Math.abs(curve.bezier[3] - preset.curve.bezier[3]) < 0.03));
+
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => applyCurve(structuredClone(preset.curve), true)}
+                    className={`min-h-[38px] px-2.5 rounded-xl border text-xs font-medium transition-all ${
+                      isActive
+                        ? 'bg-[#8B5CF6] border-[#8B5CF6] text-[#F8FAFC] qamar-active-glow'
+                        : 'bg-[#1C253B] border-[#2A3654] text-[#F8FAFC]/90 hover:border-[#8B5CF6]/70'
+                    }`}
+                  >
+                    {preset.label}
+                  </button>
+                );
+              })}
+
+              <button
+                type="button"
+                onClick={() => setKind('cubicBezier')}
+                className={`min-h-[38px] px-2.5 rounded-xl border text-xs font-medium transition-all ${
+                  curve.kind === 'cubicBezier'
+                    ? 'bg-[#1C253B] border-[#FBBF24] text-[#FBBF24]'
+                    : 'bg-[#1C253B] border-[#2A3654] text-[#94A3B8] hover:text-[#F8FAFC]'
+                }`}
+              >
+                Custom Bezier
+              </button>
+            </div>
+          </div>
+
+          {/* Wave / Bounce / Elastic / Overshoot Sliders */}
+          {isWaveOrPhysics && (
+            <div className="rounded-xl bg-[#0B0F19] border border-[#2A3654] p-3.5 space-y-3">
+              {/* Frequency (Waves) */}
+              {curve.kind !== 'overshoot' && (
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between text-xs">
+                    <label htmlFor="curve-freq-slider" className="text-[#94A3B8]">
+                      Frequency (Waves)
+                    </label>
+                    <span className="font-mono text-[11px] text-[#F8FAFC] px-2 py-0.5 rounded-md bg-[#1C253B] border border-[#2A3654]">
+                      {curve.frequency.toFixed(2)}×
+                    </span>
+                  </div>
+                  <input
+                    id="curve-freq-slider"
+                    type="range"
+                    min={0.5}
+                    max={8}
+                    step={0.25}
+                    value={curve.frequency}
+                    onPointerDown={() => pushHistorySnapshot('Adjust Curve Frequency')}
+                    onChange={(e) =>
+                      applyCurve({ ...curve, frequency: Number(e.target.value) }, false)
+                    }
+                    style={
+                      { '--slider-pct': sliderPct(curve.frequency, 0.5, 8) } as React.CSSProperties
+                    }
+                    className="qamar-slider w-full"
+                  />
+                </div>
+              )}
+
+              {/* Amplitude (Bounce height) */}
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between text-xs">
+                  <label htmlFor="curve-amp-slider" className="text-[#94A3B8]">
+                    Amplitude (Bounce Height)
+                  </label>
+                  <span className="font-mono text-[11px] text-[#F8FAFC] px-2 py-0.5 rounded-md bg-[#1C253B] border border-[#2A3654]">
+                    {Math.round(curve.amplitude * 100)}%
+                  </span>
+                </div>
+                <input
+                  id="curve-amp-slider"
+                  type="range"
+                  min={0.1}
+                  max={2}
+                  step={0.05}
+                  value={curve.amplitude}
+                  onPointerDown={() => pushHistorySnapshot('Adjust Curve Amplitude')}
+                  onChange={(e) =>
+                    applyCurve({ ...curve, amplitude: Number(e.target.value) }, false)
+                  }
+                  style={
+                    { '--slider-pct': sliderPct(curve.amplitude, 0.1, 2) } as React.CSSProperties
+                  }
+                  className="qamar-slider w-full"
+                />
+              </div>
+
+              {/* Damping / Decay */}
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between text-xs">
+                  <label htmlFor="curve-damp-slider" className="text-[#94A3B8]">
+                    Damping / Decay
+                  </label>
+                  <span className="font-mono text-[11px] text-[#F8FAFC] px-2 py-0.5 rounded-md bg-[#1C253B] border border-[#2A3654]">
+                    {Math.round(curve.damping * 100)}%
+                  </span>
+                </div>
+                <input
+                  id="curve-damp-slider"
+                  type="range"
+                  min={0}
+                  max={1}
+                  step={0.05}
+                  value={curve.damping}
+                  onPointerDown={() => pushHistorySnapshot('Adjust Curve Damping')}
+                  onChange={(e) =>
+                    applyCurve({ ...curve, damping: Number(e.target.value) }, false)
+                  }
+                  style={
+                    { '--slider-pct': sliderPct(curve.damping, 0, 1) } as React.CSSProperties
+                  }
+                  className="qamar-slider w-full"
+                />
+              </div>
+            </div>
+          )}
+
+          {curve.kind === 'cubicBezier' && (
+            <div className="rounded-xl bg-[#0B0F19] border border-[#2A3654] px-3.5 py-2.5 flex items-center justify-between text-xs text-[#94A3B8]">
+              <span>Drag the amber &amp; mint handles on the graph to sculpt velocity.</span>
+              <span className="font-mono text-[#F8FAFC] shrink-0 ml-2">
+                P1({x1},{y1}) · P2({x2},{y2})
+              </span>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};

@@ -1,0 +1,6 @@
+{
+  "name": "Qamar",
+  "description": "Local-first 2D motion graphics and animation studio built for touchscreens.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,1297 @@
+import React, { useState } from 'react';
+import {
+  AlignCenter,
+  AlignLeft,
+  AlignRight,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  ChevronUp,
+  Crosshair,
+  Diamond,
+  Eraser,
+  Link,
+  Minus,
+  Paintbrush,
+  Plus,
+  RotateCcw,
+  Sliders,
+  Sparkles,
+  Trash2,
+  Type,
+  Unlink,
+  Waves,
+} from 'lucide-react';
+import type { AnimatableProperty, MotionModifier, TextStyle } from '../types/qamar';
+import { useProjectStore } from '../store/useProjectStore';
+import { QAMAR_SWATCHES, useToolStore } from '../store/useToolStore';
+import { useTimelineStore } from '../store/useTimelineStore';
+import { normalizeAngle, roundTo } from '../engine/transformMath';
+import { evaluateLayerAtFrame } from '../engine/animationEvaluator';
+import { DEFAULT_TEXT_STYLE, QAMAR_FONTS } from '../engine/textRenderer';
+
+function sliderPct(value: number, min: number, max: number): string {
+  const pct = ((value - min) / Math.max(1e-5, max - min)) * 100;
+  return `${Math.max(0, Math.min(100, pct))}%`;
+}
+
+interface StepperRowProps {
+  id: string;
+  label: string;
+  value: number;
+  unit?: string;
+  step?: number;
+  disabled?: boolean;
+  keyframeState?: 'none' | 'animated' | 'active';
+  onToggleKeyframe?: () => void;
+  onChange: (next: number) => void;
+}
+
+const NumericStepper: React.FC<StepperRowProps> = ({
+  id,
+  label,
+  value,
+  unit = '',
+  step = 1,
+  disabled,
+  keyframeState = 'none',
+  onToggleKeyframe,
+  onChange,
+}) => {
+  return (
+    <div className="flex items-center justify-between gap-1.5">
+      <div className="flex items-center gap-1 min-w-0">
+        {onToggleKeyframe && (
+          <button
+            type="button"
+            disabled={disabled}
+            onClick={onToggleKeyframe}
+            aria-label={`Toggle ${label} keyframe`}
+            title={`Toggle ${label} keyframe at current frame`}
+            className={`w-6 h-6 flex items-center justify-center rounded-md transition-colors shrink-0 ${
+              keyframeState === 'active'
+                ? 'text-[#FBBF24] bg-[#FBBF24]/15'
+                : keyframeState === 'animated'
+                ? 'text-[#FBBF24]/60 hover:text-[#FBBF24]'
+                : 'text-[#94A3B8]/50 hover:text-[#FBBF24]'
+            }`}
+          >
+            <Diamond
+              className={`w-3 h-3 ${keyframeState === 'active' ? 'fill-[#FBBF24]' : ''}`}
+            />
+          </button>
+        )}
+        <label htmlFor={id} className="text-xs text-[#94A3B8] truncate">
+          {label}
+        </label>
+      </div>
+
+      <div className="flex items-center gap-1 shrink-0">
+        <button
+          type="button"
+          disabled={disabled}
+          onClick={() => onChange(roundTo(value - step, 2))}
+          aria-label={`Decrease ${label}`}
+          className="min-h-[34px] min-w-[32px] flex items-center justify-center rounded-lg bg-[#1C253B] border border-[#2A3654] text-[#F8FAFC] hover:border-[#8B5CF6] disabled:opacity-40 transition-colors"
+        >
+          <Minus className="w-3.5 h-3.5" />
+        </button>
+
+        <div className="relative flex items-center">
+          <input
+            id={id}
+            type="number"
+            disabled={disabled}
+            value={Number.isFinite(value) ? roundTo(value, 1) : 0}
+            step={step}
+            onChange={(e) => {
+              const parsed = Number(e.target.value);
+              if (Number.isFinite(parsed)) onChange(parsed);
+            }}
+            className="w-[86px] h-[34px] px-2 pr-6 rounded-lg bg-[#0B0F19] border border-[#2A3654] font-mono text-xs text-right text-[#F8FAFC] focus:outline-none focus:border-[#8B5CF6] disabled:opacity-40"
+          />
+          {unit && (
+            <span className="pointer-events-none absolute right-2 text-[10px] font-mono text-[#94A3B8]">
+              {unit}
+            </span>
+          )}
+        </div>
+
+        <button
+          type="button"
+          disabled={disabled}
+          onClick={() => onChange(roundTo(value + step, 2))}
+          aria-label={`Increase ${label}`}
+          className="min-h-[34px] min-w-[32px] flex items-center justify-center rounded-lg bg-[#1C253B] border border-[#2A3654] text-[#F8FAFC] hover:border-[#8B5CF6] disabled:opacity-40 transition-colors"
+        >
+          <Plus className="w-3.5 h-3.5" />
+        </button>
+      </div>
+    </div>
+  );
+};
+
+interface SliderRowProps {
+  id: string;
+  label: string;
+  value: number;
+  min: number;
+  max: number;
+  step?: number;
+  displayValue: string;
+  onPointerDown?: () => void;
+  onChange: (next: number) => void;
+}
+
+const QamarSliderRow: React.FC<SliderRowProps> = ({
+  id,
+  label,
+  value,
+  min,
+  max,
+  step = 1,
+  displayValue,
+  onPointerDown,
+  onChange,
+}) => (
+  <div className="space-y-1.5">
+    <div className="flex items-center justify-between text-xs">
+      <label htmlFor={id} className="text-[#94A3B8]">
+        {label}
+      </label>
+      <span className="font-mono text-[11px] text-[#F8FAFC] px-2 py-0.5 rounded-md bg-[#0B0F19] border border-[#2A3654]">
+        {displayValue}
+      </span>
+    </div>
+    <input
+      id={id}
+      type="range"
+      min={min}
+      max={max}
+      step={step}
+      value={value}
+      onPointerDown={onPointerDown}
+      onChange={(e) => onChange(Number(e.target.value))}
+      style={{ '--slider-pct': sliderPct(value, min, max) } as React.CSSProperties}
+      className="qamar-slider w-full"
+    />
+  </div>
+);
+
+export const InspectorPanel: React.FC = () => {
+  const activeTool = useToolStore((s) => s.activeTool);
+  const brush = useToolStore((s) => s.brush);
+  const setBrushColor = useToolStore((s) => s.setBrushColor);
+  const setBrushSize = useToolStore((s) => s.setBrushSize);
+  const setBrushOpacity = useToolStore((s) => s.setBrushOpacity);
+  const lockUniformScale = useToolStore((s) => s.lockUniformScale);
+  const setLockUniformScale = useToolStore((s) => s.setLockUniformScale);
+
+  const activeProject = useProjectStore((s) => s.activeProject);
+  const compositionStack = useProjectStore((s) => s.compositionStack);
+  const selectedLayerId = useProjectStore((s) => s.selectedLayerId);
+  const updateLayer = useProjectStore((s) => s.updateLayer);
+  const updateTextStyle = useProjectStore((s) => s.updateTextStyle);
+  const updateLayerTransform = useProjectStore((s) => s.updateLayerTransform);
+  const repositionLayerAnchor = useProjectStore((s) => s.repositionLayerAnchor);
+  const nudgeSelectedLayer = useProjectStore((s) => s.nudgeSelectedLayer);
+  const addPaintLayer = useProjectStore((s) => s.addPaintLayer);
+  const addTextLayer = useProjectStore((s) => s.addTextLayer);
+  const toggleKeyframeAtFrame = useProjectStore((s) => s.toggleKeyframeAtFrame);
+  const addMotionModifier = useProjectStore((s) => s.addMotionModifier);
+  const updateMotionModifier = useProjectStore((s) => s.updateMotionModifier);
+  const removeMotionModifier = useProjectStore((s) => s.removeMotionModifier);
+  const pushHistorySnapshot = useProjectStore((s) => s.pushHistorySnapshot);
+
+  const currentFrame = useTimelineStore((s) => s.currentFrame);
+
+  const [activeTab, setActiveTab] = useState<'transform' | 'effects' | 'style'>('transform');
+  const [nudgeStep, setNudgeStep] = useState<1 | 10>(1);
+
+  if (!activeProject) return null;
+  const activeCompId =
+    compositionStack[compositionStack.length - 1] ?? activeProject.rootCompositionId;
+  const comp = activeProject.compositions[activeCompId];
+  const layer = comp?.layers.find((l) => l.id === selectedLayerId) ?? null;
+
+  const isBrushMode = activeTool === 'brush' || activeTool === 'eraser';
+  const evaluated = layer ? evaluateLayerAtFrame(layer, currentFrame, activeProject.fps) : null;
+
+  const getKfState = (prop: AnimatableProperty): 'none' | 'animated' | 'active' => {
+    if (!layer) return 'none';
+    const track = layer.keyframes?.[prop];
+    if (!track || track.length === 0) return 'none';
+    return track.some((k) => k.frame === currentFrame) ? 'active' : 'animated';
+  };
+
+  const renderModifierCard = (mod: MotionModifier) => {
+    if (!layer) return null;
+    const title =
+      mod.type === 'swing'
+        ? 'Swing / Pendulum'
+        : mod.type === 'oscillate'
+        ? 'Oscillate / Float'
+        : 'Wiggle / Shake';
+
+    return (
+      <div
+        key={mod.id}
+        className="rounded-xl bg-[#1C253B] border border-[#2A3654] p-3 space-y-3"
+      >
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <Waves className="w-3.5 h-3.5 text-[#8B5CF6] shrink-0" />
+            <span className="text-xs font-semibold text-[#F8FAFC] truncate">
+              {title}
+            </span>
+          </div>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() =>
+                updateMotionModifier(layer.id, mod.id, { enabled: !mod.enabled }, true)
+              }
+              aria-pressed={mod.enabled}
+              aria-label={`Toggle ${title}`}
+              className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border transition-colors ${
+                mod.enabled
+                  ? 'bg-[#34D399]/18 border-[#34D399] text-[#34D399]'
+                  : 'bg-[#0B0F19] border-[#2A3654] text-[#94A3B8]'
+              }`}
+            >
+              {mod.enabled ? 'On' : 'Off'}
+            </button>
+            <button
+              type="button"
+              onClick={() => removeMotionModifier(layer.id, mod.id)}
+              aria-label={`Remove ${title}`}
+              className="w-7 h-7 flex items-center justify-center rounded-lg text-[#94A3B8] hover:text-[#FB7185] hover:bg-[#131A2A]"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+
+        {mod.type === 'swing' && (
+          <div className="space-y-2.5">
+            <QamarSliderRow
+              id={`${mod.id}-freq`}
+              label="Frequency"
+              value={mod.frequency}
+              min={0.1}
+              max={4}
+              step={0.05}
+              displayValue={`${mod.frequency.toFixed(2)} Hz`}
+              onPointerDown={() => pushHistorySnapshot('Edit Swing Frequency')}
+              onChange={(v) => updateMotionModifier(layer.id, mod.id, { frequency: v })}
+            />
+            <QamarSliderRow
+              id={`${mod.id}-min`}
+              label="Min Angle"
+              value={mod.minAngle}
+              min={-90}
+              max={0}
+              step={1}
+              displayValue={`${mod.minAngle}°`}
+              onPointerDown={() => pushHistorySnapshot('Edit Swing Angle')}
+              onChange={(v) => updateMotionModifier(layer.id, mod.id, { minAngle: v })}
+            />
+            <QamarSliderRow
+              id={`${mod.id}-max`}
+              label="Max Angle"
+              value={mod.maxAngle}
+              min={0}
+              max={90}
+              step={1}
+              displayValue={`${mod.maxAngle}°`}
+              onPointerDown={() => pushHistorySnapshot('Edit Swing Angle')}
+              onChange={(v) => updateMotionModifier(layer.id, mod.id, { maxAngle: v })}
+            />
+            <QamarSliderRow
+              id={`${mod.id}-phase`}
+              label="Phase Offset"
+              value={mod.phase}
+              min={-180}
+              max={180}
+              step={5}
+              displayValue={`${mod.phase}°`}
+              onPointerDown={() => pushHistorySnapshot('Edit Swing Phase')}
+              onChange={(v) => updateMotionModifier(layer.id, mod.id, { phase: v })}
+            />
+          </div>
+        )}
+
+        {mod.type === 'oscillate' && (
+          <div className="space-y-2.5">
+            <div className="flex items-center justify-between text-xs">
+              <span className="text-[#94A3B8]">Axis</span>
+              <div className="flex items-center gap-1 bg-[#0B0F19] p-0.5 rounded-lg border border-[#2A3654]">
+                {(['y', 'x', 'both'] as const).map((axis) => (
+                  <button
+                    key={axis}
+                    type="button"
+                    onClick={() => updateMotionModifier(layer.id, mod.id, { axis }, true)}
+                    className={`px-2 py-0.5 rounded-md font-mono text-[11px] uppercase transition-colors ${
+                      mod.axis === axis
+                        ? 'bg-[#8B5CF6] text-[#F8FAFC]'
+                        : 'text-[#94A3B8] hover:text-[#F8FAFC]'
+                    }`}
+                  >
+                    {axis}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <QamarSliderRow
+              id={`${mod.id}-freq`}
+              label="Frequency"
+              value={mod.frequency}
+              min={0.1}
+              max={4}
+              step={0.05}
+              displayValue={`${mod.frequency.toFixed(2)} Hz`}
+              onPointerDown={() => pushHistorySnapshot('Edit Oscillate Frequency')}
+              onChange={(v) => updateMotionModifier(layer.id, mod.id, { frequency: v })}
+            />
+            <QamarSliderRow
+              id={`${mod.id}-amp`}
+              label="Amplitude"
+              value={mod.amplitude}
+              min={2}
+              max={160}
+              step={2}
+              displayValue={`${mod.amplitude} px`}
+              onPointerDown={() => pushHistorySnapshot('Edit Oscillate Amplitude')}
+              onChange={(v) => updateMotionModifier(layer.id, mod.id, { amplitude: v })}
+            />
+            <QamarSliderRow
+              id={`${mod.id}-phase`}
+              label="Phase Offset"
+              value={mod.phase}
+              min={-180}
+              max={180}
+              step={5}
+              displayValue={`${mod.phase}°`}
+              onPointerDown={() => pushHistorySnapshot('Edit Oscillate Phase')}
+              onChange={(v) => updateMotionModifier(layer.id, mod.id, { phase: v })}
+            />
+          </div>
+        )}
+
+        {mod.type === 'wiggle' && (
+          <div className="space-y-2.5">
+            <QamarSliderRow
+              id={`${mod.id}-freq`}
+              label="Speed / Freq"
+              value={mod.frequency}
+              min={0.5}
+              max={15}
+              step={0.5}
+              displayValue={`${mod.frequency.toFixed(1)} Hz`}
+              onPointerDown={() => pushHistorySnapshot('Edit Wiggle Frequency')}
+              onChange={(v) => updateMotionModifier(layer.id, mod.id, { frequency: v })}
+            />
+            <QamarSliderRow
+              id={`${mod.id}-pos`}
+              label="Position Shake"
+              value={mod.posAmplitude}
+              min={0}
+              max={60}
+              step={1}
+              displayValue={`${mod.posAmplitude} px`}
+              onPointerDown={() => pushHistorySnapshot('Edit Wiggle Position')}
+              onChange={(v) => updateMotionModifier(layer.id, mod.id, { posAmplitude: v })}
+            />
+            <QamarSliderRow
+              id={`${mod.id}-rot`}
+              label="Rotation Shake"
+              value={mod.rotAmplitude}
+              min={0}
+              max={25}
+              step={0.5}
+              displayValue={`${mod.rotAmplitude}°`}
+              onPointerDown={() => pushHistorySnapshot('Edit Wiggle Rotation')}
+              onChange={(v) => updateMotionModifier(layer.id, mod.id, { rotAmplitude: v })}
+            />
+          </div>
+        )}
+      </div>
+    );
+  };
+
+  const textStyle: TextStyle = layer?.textStyle ?? DEFAULT_TEXT_STYLE;
+
+  return (
+    <div
+      className="flex flex-col h-full min-h-0"
+      data-testid="inspector-panel"
+    >
+      {/* Inspector Tab Bar */}
+      <div
+        className="flex items-center gap-1 p-2 border-b border-[#2A3654] bg-[#131A2A] shrink-0"
+        role="tablist"
+        aria-label="Inspector sections"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'transform'}
+          onClick={() => setActiveTab('transform')}
+          className={`flex-1 min-h-[34px] px-2 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-all ${
+            activeTab === 'transform'
+              ? 'bg-[#8B5CF6] text-[#F8FAFC] qamar-active-glow'
+              : 'text-[#94A3B8] hover:text-[#F8FAFC] hover:bg-[#1C253B]'
+          }`}
+        >
+          <Sliders className="w-3.5 h-3.5" />
+          Transform
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'effects'}
+          onClick={() => setActiveTab('effects')}
+          className={`flex-1 min-h-[34px] px-2 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-all ${
+            activeTab === 'effects'
+              ? 'bg-[#8B5CF6] text-[#F8FAFC] qamar-active-glow'
+              : 'text-[#94A3B8] hover:text-[#F8FAFC] hover:bg-[#1C253B]'
+          }`}
+        >
+          <Waves className="w-3.5 h-3.5" />
+          Effects
+          {(layer?.modifiers?.length ?? 0) > 0 && (
+            <span className="font-mono text-[10px] px-1 rounded bg-[#0B0F19]/40">
+              {layer?.modifiers?.length}
+            </span>
+          )}
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'style'}
+          onClick={() => setActiveTab('style')}
+          className={`flex-1 min-h-[34px] px-2 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-all ${
+            activeTab === 'style'
+              ? 'bg-[#8B5CF6] text-[#F8FAFC] qamar-active-glow'
+              : 'text-[#94A3B8] hover:text-[#F8FAFC] hover:bg-[#1C253B]'
+          }`}
+        >
+          {layer?.type === 'text' ? (
+            <>
+              <Type className="w-3.5 h-3.5" />
+              Text
+            </>
+          ) : (
+            <>
+              <Sparkles className="w-3.5 h-3.5" />
+              Style
+            </>
+          )}
+        </button>
+      </div>
+
+      {/* Scrollable Inspector Body */}
+      <div className="flex-1 min-h-0 overflow-y-auto divide-y divide-[#2A3654]">
+        {/* Brush / Eraser Settings Section (shown whenever Brush/Eraser tool is active) */}
+        {isBrushMode && (
+          <section className="p-4 space-y-3.5 bg-[#131A2A]">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                {activeTool === 'brush' ? (
+                  <Paintbrush className="w-4 h-4 text-[#8B5CF6]" />
+                ) : (
+                  <Eraser className="w-4 h-4 text-[#8B5CF6]" />
+                )}
+                <h3 className="font-display text-sm font-semibold text-[#F8FAFC]">
+                  {activeTool === 'brush' ? 'Brush Settings' : 'Eraser Settings'}
+                </h3>
+              </div>
+              {layer && (layer.type === 'paint' || layer.type === 'image') ? (
+                <button
+                  type="button"
+                  onClick={() =>
+                    updateLayer(
+                      layer.id,
+                      { alphaLock: !layer.alphaLock },
+                      true,
+                      'Toggle Alpha Lock'
+                    )
+                  }
+                  aria-pressed={layer.alphaLock}
+                  className={`min-h-[30px] px-2.5 rounded-lg border text-xs font-medium transition-colors ${
+                    layer.alphaLock
+                      ? 'bg-[#34D399]/20 border-[#34D399] text-[#34D399]'
+                      : 'bg-[#1C253B] border-[#2A3654] text-[#94A3B8]'
+                  }`}
+                >
+                  Alpha Lock {layer.alphaLock ? 'On' : 'Off'}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => addPaintLayer()}
+                  className="min-h-[30px] px-2.5 rounded-lg bg-[#1C253B] border border-[#2A3654] hover:border-[#8B5CF6] text-xs font-medium text-[#F8FAFC]"
+                >
+                  + Paint Layer
+                </button>
+              )}
+            </div>
+
+            {activeTool === 'brush' && (
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs text-[#94A3B8]">Color</span>
+                  <label className="flex items-center gap-2 px-2 py-1 rounded-lg bg-[#0B0F19] border border-[#2A3654] cursor-pointer">
+                    <input
+                      type="color"
+                      aria-label="Brush color picker"
+                      value={brush.color}
+                      onChange={(e) => setBrushColor(e.target.value)}
+                      className="w-5 h-5 bg-transparent border-0 cursor-pointer"
+                    />
+                    <span className="font-mono text-xs text-[#F8FAFC] uppercase">
+                      {brush.color}
+                    </span>
+                  </label>
+                </div>
+                <div className="grid grid-cols-5 gap-1.5">
+                  {QAMAR_SWATCHES.map((swatch) => (
+                    <button
+                      key={swatch}
+                      type="button"
+                      aria-label={`Select brush color ${swatch}`}
+                      onClick={() => setBrushColor(swatch)}
+                      className={`h-8 rounded-lg border-2 transition-transform ${
+                        brush.color.toLowerCase() === swatch.toLowerCase()
+                          ? 'border-[#8B5CF6] scale-105'
+                          : 'border-[#2A3654]'
+                      }`}
+                      style={{ backgroundColor: swatch }}
+                    />
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <QamarSliderRow
+              id="brush-size-slider"
+              label="Size"
+              value={brush.size}
+              min={1}
+              max={120}
+              displayValue={`${brush.size}px`}
+              onChange={setBrushSize}
+            />
+
+            <QamarSliderRow
+              id="brush-opacity-slider"
+              label="Opacity"
+              value={Math.round(brush.opacity * 100)}
+              min={5}
+              max={100}
+              displayValue={`${Math.round(brush.opacity * 100)}%`}
+              onChange={(v) => setBrushOpacity(v / 100)}
+            />
+          </section>
+        )}
+
+        {/* TAB 1: TRANSFORM & KEYFRAME CONTROLS */}
+        {activeTab === 'transform' && (
+          <section className="p-4 space-y-4">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Sliders className="w-4 h-4 text-[#8B5CF6]" />
+                <h3 className="font-display text-sm font-semibold text-[#F8FAFC]">
+                  Transform
+                </h3>
+              </div>
+              {layer && (
+                <span className="text-xs text-[#94A3B8] truncate max-w-[130px]">
+                  {layer.name}
+                </span>
+              )}
+            </div>
+
+            {!layer || !evaluated ? (
+              <p className="text-xs text-[#94A3B8] py-2">
+                Select a layer on the canvas or in the Layers list to edit position, scale, rotation, and pivot.
+              </p>
+            ) : (
+              <>
+                {/* Precision 1px Nudge Pad */}
+                <div className="rounded-xl bg-[#0B0F19] border border-[#2A3654] p-3">
+                  <div className="flex items-center justify-between mb-2.5">
+                    <span className="text-xs font-medium text-[#94A3B8]">
+                      Precision Nudge Pad
+                    </span>
+                    <div className="flex items-center gap-1 bg-[#131A2A] p-0.5 rounded-lg border border-[#2A3654]">
+                      <button
+                        type="button"
+                        onClick={() => setNudgeStep(1)}
+                        className={`px-2 py-0.5 rounded-md font-mono text-[11px] transition-colors ${
+                          nudgeStep === 1
+                            ? 'bg-[#8B5CF6] text-[#F8FAFC]'
+                            : 'text-[#94A3B8] hover:text-[#F8FAFC]'
+                        }`}
+                      >
+                        1px
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setNudgeStep(10)}
+                        className={`px-2 py-0.5 rounded-md font-mono text-[11px] transition-colors ${
+                          nudgeStep === 10
+                            ? 'bg-[#8B5CF6] text-[#F8FAFC]'
+                            : 'text-[#94A3B8] hover:text-[#F8FAFC]'
+                        }`}
+                      >
+                        10px
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-1.5 max-w-[168px] mx-auto">
+                    <div />
+                    <button
+                      type="button"
+                      disabled={layer.locked}
+                      onClick={() => nudgeSelectedLayer(0, -nudgeStep)}
+                      aria-label={`Nudge up ${nudgeStep}px`}
+                      className="min-h-[42px] flex items-center justify-center rounded-xl bg-[#1C253B] hover:bg-[#8B5CF6] border border-[#2A3654] text-[#F8FAFC] disabled:opacity-40 transition-colors"
+                    >
+                      <ChevronUp className="w-5 h-5" />
+                    </button>
+                    <div />
+
+                    <button
+                      type="button"
+                      disabled={layer.locked}
+                      onClick={() => nudgeSelectedLayer(-nudgeStep, 0)}
+                      aria-label={`Nudge left ${nudgeStep}px`}
+                      className="min-h-[42px] flex items-center justify-center rounded-xl bg-[#1C253B] hover:bg-[#8B5CF6] border border-[#2A3654] text-[#F8FAFC] disabled:opacity-40 transition-colors"
+                    >
+                      <ChevronLeft className="w-5 h-5" />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={layer.locked}
+                      onClick={() =>
+                        updateLayerTransform(
+                          layer.id,
+                          {
+                            x: Math.round((comp?.width ?? 1080) / 2),
+                            y: Math.round((comp?.height ?? 1080) / 2),
+                            rotation: 0,
+                            scaleX: 1,
+                            scaleY: 1,
+                          },
+                          true,
+                          'Reset Transform'
+                        )
+                      }
+                      aria-label="Reset layer transform"
+                      title="Reset layer transform"
+                      className="min-h-[42px] flex items-center justify-center rounded-xl bg-[#131A2A] hover:bg-[#1C253B] border border-[#2A3654] text-[#94A3B8] hover:text-[#F8FAFC] disabled:opacity-40 transition-colors"
+                    >
+                      <RotateCcw className="w-4 h-4" />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={layer.locked}
+                      onClick={() => nudgeSelectedLayer(nudgeStep, 0)}
+                      aria-label={`Nudge right ${nudgeStep}px`}
+                      className="min-h-[42px] flex items-center justify-center rounded-xl bg-[#1C253B] hover:bg-[#8B5CF6] border border-[#2A3654] text-[#F8FAFC] disabled:opacity-40 transition-colors"
+                    >
+                      <ChevronRight className="w-5 h-5" />
+                    </button>
+
+                    <div />
+                    <button
+                      type="button"
+                      disabled={layer.locked}
+                      onClick={() => nudgeSelectedLayer(0, nudgeStep)}
+                      aria-label={`Nudge down ${nudgeStep}px`}
+                      className="min-h-[42px] flex items-center justify-center rounded-xl bg-[#1C253B] hover:bg-[#8B5CF6] border border-[#2A3654] text-[#F8FAFC] disabled:opacity-40 transition-colors"
+                    >
+                      <ChevronDown className="w-5 h-5" />
+                    </button>
+                    <div />
+                  </div>
+                </div>
+
+                {/* Numeric Position, Scale, Rotation with Amber Keyframe Toggles */}
+                <div className="space-y-2.5">
+                  <NumericStepper
+                    id="transform-x"
+                    label="Pos X"
+                    value={evaluated.transform.x}
+                    unit="px"
+                    step={1}
+                    disabled={layer.locked}
+                    keyframeState={getKfState('x')}
+                    onToggleKeyframe={() => toggleKeyframeAtFrame(layer.id, 'x', currentFrame)}
+                    onChange={(val) =>
+                      updateLayerTransform(layer.id, { x: val }, true, 'Set X')
+                    }
+                  />
+                  <NumericStepper
+                    id="transform-y"
+                    label="Pos Y"
+                    value={evaluated.transform.y}
+                    unit="px"
+                    step={1}
+                    disabled={layer.locked}
+                    keyframeState={getKfState('y')}
+                    onToggleKeyframe={() => toggleKeyframeAtFrame(layer.id, 'y', currentFrame)}
+                    onChange={(val) =>
+                      updateLayerTransform(layer.id, { y: val }, true, 'Set Y')
+                    }
+                  />
+
+                  {/* Uniform scale toggle */}
+                  <div className="flex items-center justify-between pt-1">
+                    <span className="text-xs text-[#94A3B8]">Scale Proportion</span>
+                    <button
+                      type="button"
+                      onClick={() => setLockUniformScale(!lockUniformScale)}
+                      aria-pressed={lockUniformScale}
+                      className="min-h-[30px] px-2 rounded-lg bg-[#1C253B] border border-[#2A3654] text-xs text-[#F8FAFC] inline-flex items-center gap-1.5"
+                    >
+                      {lockUniformScale ? (
+                        <>
+                          <Link className="w-3 h-3 text-[#8B5CF6]" /> Locked
+                        </>
+                      ) : (
+                        <>
+                          <Unlink className="w-3 h-3 text-[#94A3B8]" /> Free
+                        </>
+                      )}
+                    </button>
+                  </div>
+
+                  <NumericStepper
+                    id="transform-scale-x"
+                    label={lockUniformScale ? 'Scale' : 'Scale X'}
+                    value={roundTo(evaluated.transform.scaleX * 100, 1)}
+                    unit="%"
+                    step={5}
+                    disabled={layer.locked}
+                    keyframeState={getKfState('scaleX')}
+                    onToggleKeyframe={() => {
+                      toggleKeyframeAtFrame(layer.id, 'scaleX', currentFrame);
+                      if (lockUniformScale) {
+                        toggleKeyframeAtFrame(layer.id, 'scaleY', currentFrame);
+                      }
+                    }}
+                    onChange={(pct) => {
+                      const s = Math.max(0.05, Math.min(10, pct / 100));
+                      updateLayerTransform(
+                        layer.id,
+                        lockUniformScale ? { scaleX: s, scaleY: s } : { scaleX: s },
+                        true,
+                        'Set Scale'
+                      );
+                    }}
+                  />
+
+                  {!lockUniformScale && (
+                    <NumericStepper
+                      id="transform-scale-y"
+                      label="Scale Y"
+                      value={roundTo(evaluated.transform.scaleY * 100, 1)}
+                      unit="%"
+                      step={5}
+                      disabled={layer.locked}
+                      keyframeState={getKfState('scaleY')}
+                      onToggleKeyframe={() =>
+                        toggleKeyframeAtFrame(layer.id, 'scaleY', currentFrame)
+                      }
+                      onChange={(pct) => {
+                        const s = Math.max(0.05, Math.min(10, pct / 100));
+                        updateLayerTransform(layer.id, { scaleY: s }, true, 'Set Scale Y');
+                      }}
+                    />
+                  )}
+
+                  <NumericStepper
+                    id="transform-rotation"
+                    label="Rotation"
+                    value={evaluated.transform.rotation}
+                    unit="°"
+                    step={1}
+                    disabled={layer.locked}
+                    keyframeState={getKfState('rotation')}
+                    onToggleKeyframe={() =>
+                      toggleKeyframeAtFrame(layer.id, 'rotation', currentFrame)
+                    }
+                    onChange={(deg) =>
+                      updateLayerTransform(
+                        layer.id,
+                        { rotation: normalizeAngle(deg) },
+                        true,
+                        'Set Rotation'
+                      )
+                    }
+                  />
+                </div>
+
+                {/* Anchor / Pivot Controls */}
+                <div className="pt-3 border-t border-[#2A3654] space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-1.5 text-xs font-medium text-[#F8FAFC]">
+                      <Crosshair className="w-3.5 h-3.5 text-[#FBBF24]" />
+                      Anchor Point / Pivot
+                    </div>
+                    <button
+                      type="button"
+                      disabled={layer.locked}
+                      onClick={() =>
+                        repositionLayerAnchor(
+                          layer.id,
+                          roundTo(layer.width / 2, 1),
+                          roundTo(layer.height / 2, 1),
+                          true
+                        )
+                      }
+                      className="text-[11px] font-medium text-[#8B5CF6] hover:text-[#A78BFA] disabled:opacity-40"
+                    >
+                      Center Pivot
+                    </button>
+                  </div>
+                  <NumericStepper
+                    id="anchor-x"
+                    label="Pivot X"
+                    value={evaluated.transform.anchorX}
+                    unit="px"
+                    step={2}
+                    disabled={layer.locked}
+                    keyframeState={getKfState('anchorX')}
+                    onToggleKeyframe={() =>
+                      toggleKeyframeAtFrame(layer.id, 'anchorX', currentFrame)
+                    }
+                    onChange={(val) =>
+                      repositionLayerAnchor(layer.id, val, evaluated.transform.anchorY, true)
+                    }
+                  />
+                  <NumericStepper
+                    id="anchor-y"
+                    label="Pivot Y"
+                    value={evaluated.transform.anchorY}
+                    unit="px"
+                    step={2}
+                    disabled={layer.locked}
+                    keyframeState={getKfState('anchorY')}
+                    onToggleKeyframe={() =>
+                      toggleKeyframeAtFrame(layer.id, 'anchorY', currentFrame)
+                    }
+                    onChange={(val) =>
+                      repositionLayerAnchor(layer.id, evaluated.transform.anchorX, val, true)
+                    }
+                  />
+                </div>
+              </>
+            )}
+          </section>
+        )}
+
+        {/* TAB 2: PROCEDURAL MOTION MODIFIERS (NON-DESTRUCTIVE) */}
+        {activeTab === 'effects' && (
+          <section className="p-4 space-y-4" data-testid="effects-motion-panel">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Waves className="w-4 h-4 text-[#8B5CF6]" />
+                <h3 className="font-display text-sm font-semibold text-[#F8FAFC]">
+                  Procedural Motion
+                </h3>
+              </div>
+              {layer && (
+                <span className="text-xs text-[#94A3B8] truncate max-w-[120px]">
+                  {layer.name}
+                </span>
+              )}
+            </div>
+
+            {!layer ? (
+              <p className="text-xs text-[#94A3B8] py-2">
+                Select a layer to stack non-destructive Swing, Oscillate, or Wiggle modifiers.
+              </p>
+            ) : (
+              <>
+                <div className="grid grid-cols-1 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => addMotionModifier(layer.id, 'swing')}
+                    className="min-h-[38px] px-3 rounded-xl bg-[#1C253B] hover:bg-[#8B5CF6]/20 border border-[#2A3654] hover:border-[#8B5CF6] text-xs font-medium text-[#F8FAFC] flex items-center justify-between transition-colors"
+                  >
+                    <span>+ Swing / Pendulum</span>
+                    <span className="text-[10px] text-[#94A3B8]">Hair / Arms</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => addMotionModifier(layer.id, 'oscillate')}
+                    className="min-h-[38px] px-3 rounded-xl bg-[#1C253B] hover:bg-[#8B5CF6]/20 border border-[#2A3654] hover:border-[#8B5CF6] text-xs font-medium text-[#F8FAFC] flex items-center justify-between transition-colors"
+                  >
+                    <span>+ Oscillate / Float</span>
+                    <span className="text-[10px] text-[#94A3B8]">Bobbing</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => addMotionModifier(layer.id, 'wiggle')}
+                    className="min-h-[38px] px-3 rounded-xl bg-[#1C253B] hover:bg-[#8B5CF6]/20 border border-[#2A3654] hover:border-[#8B5CF6] text-xs font-medium text-[#F8FAFC] flex items-center justify-between transition-colors"
+                  >
+                    <span>+ Wiggle / Shake</span>
+                    <span className="text-[10px] text-[#94A3B8]">Camera / Impact</span>
+                  </button>
+                </div>
+
+                {(layer.modifiers?.length ?? 0) === 0 ? (
+                  <div className="rounded-xl bg-[#0B0F19] border border-[#2A3654] p-4 text-center text-xs text-[#94A3B8]">
+                    No procedural modifiers on this layer yet. Add Swing, Oscillate, or Wiggle above — they stack non-destructively over your keyframes.
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    {layer.modifiers!.map((mod) => renderModifierCard(mod))}
+                  </div>
+                )}
+              </>
+            )}
+          </section>
+        )}
+
+        {/* TAB 3: TEXT & LAYER STYLE */}
+        {activeTab === 'style' && (
+          <section className="p-4 space-y-4" data-testid="text-style-panel">
+            {!layer ? (
+              <p className="text-xs text-[#94A3B8] py-2">
+                Select a Text or Shape layer to customize typography, outlines, and shadows.
+              </p>
+            ) : layer.type === 'text' ? (
+              <>
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <Type className="w-4 h-4 text-[#F472B6]" />
+                    <h3 className="font-display text-sm font-semibold text-[#F8FAFC]">
+                      Typography
+                    </h3>
+                  </div>
+                  <span className="text-[10px] font-mono text-[#94A3B8]">
+                    EN + العربية
+                  </span>
+                </div>
+
+                {/* Live Text Content Editor */}
+                <div className="space-y-1.5">
+                  <label htmlFor="text-content-input" className="text-xs text-[#94A3B8]">
+                    Text Content (double-tap canvas also edits)
+                  </label>
+                  <textarea
+                    id="text-content-input"
+                    rows={2}
+                    dir="auto"
+                    value={textStyle.content}
+                    onChange={(e) =>
+                      updateTextStyle(layer.id, { content: e.target.value }, false)
+                    }
+                    onFocus={() => pushHistorySnapshot('Edit Text Content')}
+                    className="w-full px-3 py-2 rounded-xl bg-[#0B0F19] border border-[#2A3654] text-sm text-[#F8FAFC] focus:outline-none focus:border-[#8B5CF6] resize-none"
+                    style={{ fontFamily: textStyle.fontFamily }}
+                  />
+                </div>
+
+                {/* Font Selector */}
+                <div className="space-y-1.5">
+                  <label htmlFor="text-font-select" className="text-xs text-[#94A3B8]">
+                    Font Family
+                  </label>
+                  <select
+                    id="text-font-select"
+                    value={textStyle.fontFamily}
+                    onChange={(e) =>
+                      updateTextStyle(layer.id, { fontFamily: e.target.value }, true)
+                    }
+                    className="w-full h-9 px-2.5 rounded-lg bg-[#0B0F19] border border-[#2A3654] text-xs text-[#F8FAFC] focus:outline-none focus:border-[#8B5CF6]"
+                  >
+                    {QAMAR_FONTS.map((f) => (
+                      <option key={f.id} value={f.family}>
+                        {f.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {/* Weight & Alignment Row */}
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="space-y-1">
+                    <span className="text-xs text-[#94A3B8]">Weight</span>
+                    <div className="flex items-center gap-1 bg-[#0B0F19] p-0.5 rounded-lg border border-[#2A3654]">
+                      {([400, 600, 700] as const).map((w) => (
+                        <button
+                          key={w}
+                          type="button"
+                          onClick={() => updateTextStyle(layer.id, { fontWeight: w }, true)}
+                          className={`flex-1 py-1 rounded-md text-[11px] font-mono transition-colors ${
+                            textStyle.fontWeight === w
+                              ? 'bg-[#8B5CF6] text-[#F8FAFC]'
+                              : 'text-[#94A3B8] hover:text-[#F8FAFC]'
+                          }`}
+                        >
+                          {w === 400 ? 'Reg' : w === 600 ? 'Semi' : 'Bold'}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="space-y-1">
+                    <span className="text-xs text-[#94A3B8]">Alignment</span>
+                    <div className="flex items-center gap-1 bg-[#0B0F19] p-0.5 rounded-lg border border-[#2A3654]">
+                      {(
+                        [
+                          { id: 'left', icon: <AlignLeft className="w-3.5 h-3.5" /> },
+                          { id: 'center', icon: <AlignCenter className="w-3.5 h-3.5" /> },
+                          { id: 'right', icon: <AlignRight className="w-3.5 h-3.5" /> },
+                        ] as const
+                      ).map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          aria-label={`Align ${opt.id}`}
+                          onClick={() => updateTextStyle(layer.id, { align: opt.id }, true)}
+                          className={`flex-1 py-1 rounded-md flex items-center justify-center transition-colors ${
+                            textStyle.align === opt.id
+                              ? 'bg-[#8B5CF6] text-[#F8FAFC]'
+                              : 'text-[#94A3B8] hover:text-[#F8FAFC]'
+                          }`}
+                        >
+                          {opt.icon}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Typography Sliders */}
+                <div className="space-y-3">
+                  <QamarSliderRow
+                    id="text-font-size"
+                    label="Font Size"
+                    value={textStyle.fontSize}
+                    min={16}
+                    max={180}
+                    step={1}
+                    displayValue={`${textStyle.fontSize}px`}
+                    onPointerDown={() => pushHistorySnapshot('Edit Font Size')}
+                    onChange={(v) => updateTextStyle(layer.id, { fontSize: v }, false)}
+                  />
+                  <QamarSliderRow
+                    id="text-letter-spacing"
+                    label="Letter Spacing"
+                    value={textStyle.letterSpacing}
+                    min={-6}
+                    max={24}
+                    step={0.5}
+                    displayValue={`${textStyle.letterSpacing}px`}
+                    onPointerDown={() => pushHistorySnapshot('Edit Letter Spacing')}
+                    onChange={(v) => updateTextStyle(layer.id, { letterSpacing: v }, false)}
+                  />
+                  <QamarSliderRow
+                    id="text-line-height"
+                    label="Line Height"
+                    value={textStyle.lineHeight}
+                    min={0.85}
+                    max={2.2}
+                    step={0.05}
+                    displayValue={`${textStyle.lineHeight.toFixed(2)}×`}
+                    onPointerDown={() => pushHistorySnapshot('Edit Line Height')}
+                    onChange={(v) => updateTextStyle(layer.id, { lineHeight: v }, false)}
+                  />
+                </div>
+
+                {/* Fill & Outline */}
+                <div className="pt-3 border-t border-[#2A3654] space-y-3">
+                  <div className="flex items-center justify-between">
+                    <label htmlFor="text-fill-color" className="text-xs text-[#94A3B8]">
+                      Fill Color
+                    </label>
+                    <label className="flex items-center gap-2 px-2 py-1 rounded-lg bg-[#0B0F19] border border-[#2A3654] cursor-pointer">
+                      <input
+                        id="text-fill-color"
+                        type="color"
+                        value={textStyle.fillColor}
+                        onChange={(e) =>
+                          updateTextStyle(layer.id, { fillColor: e.target.value }, true)
+                        }
+                        className="w-5 h-5 bg-transparent border-0 cursor-pointer"
+                      />
+                      <span className="font-mono text-xs text-[#F8FAFC] uppercase">
+                        {textStyle.fillColor}
+                      </span>
+                    </label>
+                  </div>
+
+                  <div className="flex items-center justify-between">
+                    <label htmlFor="text-stroke-color" className="text-xs text-[#94A3B8]">
+                      Outline Color
+                    </label>
+                    <label className="flex items-center gap-2 px-2 py-1 rounded-lg bg-[#0B0F19] border border-[#2A3654] cursor-pointer">
+                      <input
+                        id="text-stroke-color"
+                        type="color"
+                        value={textStyle.strokeColor}
+                        onChange={(e) =>
+                          updateTextStyle(layer.id, { strokeColor: e.target.value }, true)
+                        }
+                        className="w-5 h-5 bg-transparent border-0 cursor-pointer"
+                      />
+                      <span className="font-mono text-xs text-[#F8FAFC] uppercase">
+                        {textStyle.strokeColor}
+                      </span>
+                    </label>
+                  </div>
+
+                  <QamarSliderRow
+                    id="text-stroke-width"
+                    label="Outline Width"
+                    value={textStyle.strokeWidth}
+                    min={0}
+                    max={14}
+                    step={0.5}
+                    displayValue={`${textStyle.strokeWidth}px`}
+                    onPointerDown={() => pushHistorySnapshot('Edit Outline Width')}
+                    onChange={(v) => updateTextStyle(layer.id, { strokeWidth: v }, false)}
+                  />
+                </div>
+
+                {/* Drop Shadow */}
+                <div className="pt-3 border-t border-[#2A3654] space-y-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-medium text-[#F8FAFC]">Drop Shadow</span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateTextStyle(
+                          layer.id,
+                          { shadowEnabled: !textStyle.shadowEnabled },
+                          true
+                        )
+                      }
+                      aria-pressed={textStyle.shadowEnabled}
+                      className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold border transition-colors ${
+                        textStyle.shadowEnabled
+                          ? 'bg-[#34D399]/18 border-[#34D399] text-[#34D399]'
+                          : 'bg-[#0B0F19] border-[#2A3654] text-[#94A3B8]'
+                      }`}
+                    >
+                      {textStyle.shadowEnabled ? 'On' : 'Off'}
+                    </button>
+                  </div>
+
+                  {textStyle.shadowEnabled && (
+                    <div className="space-y-2.5">
+                      <div className="flex items-center justify-between">
+                        <label htmlFor="text-shadow-color" className="text-xs text-[#94A3B8]">
+                          Shadow Color
+                        </label>
+                        <label className="flex items-center gap-2 px-2 py-1 rounded-lg bg-[#0B0F19] border border-[#2A3654] cursor-pointer">
+                          <input
+                            id="text-shadow-color"
+                            type="color"
+                            value={textStyle.shadowColor}
+                            onChange={(e) =>
+                              updateTextStyle(layer.id, { shadowColor: e.target.value }, true)
+                            }
+                            className="w-5 h-5 bg-transparent border-0 cursor-pointer"
+                          />
+                          <span className="font-mono text-xs text-[#F8FAFC] uppercase">
+                            {textStyle.shadowColor}
+                          </span>
+                        </label>
+                      </div>
+                      <QamarSliderRow
+                        id="text-shadow-blur"
+                        label="Shadow Blur"
+                        value={textStyle.shadowBlur}
+                        min={0}
+                        max={40}
+                        step={1}
+                        displayValue={`${textStyle.shadowBlur}px`}
+                        onPointerDown={() => pushHistorySnapshot('Edit Shadow Blur')}
+                        onChange={(v) => updateTextStyle(layer.id, { shadowBlur: v }, false)}
+                      />
+                      <QamarSliderRow
+                        id="text-shadow-y"
+                        label="Shadow Offset Y"
+                        value={textStyle.shadowOffsetY}
+                        min={-24}
+                        max={24}
+                        step={1}
+                        displayValue={`${textStyle.shadowOffsetY}px`}
+                        onPointerDown={() => pushHistorySnapshot('Edit Shadow Offset')}
+                        onChange={(v) => updateTextStyle(layer.id, { shadowOffsetY: v }, false)}
+                      />
+                    </div>
+                  )}
+                </div>
+              </>
+            ) : layer.type === 'shape' ? (
+              <div className="space-y-3">
+                <div className="flex items-center gap-2">
+                  <Sparkles className="w-4 h-4 text-[#8B5CF6]" />
+                  <h3 className="font-display text-sm font-semibold text-[#F8FAFC]">
+                    Shape Style
+                  </h3>
+                </div>
+                <div className="flex items-center justify-between">
+                  <label htmlFor="shape-fill-color" className="text-xs text-[#94A3B8]">
+                    Fill Color
+                  </label>
+                  <label className="flex items-center gap-2 px-2 py-1 rounded-lg bg-[#0B0F19] border border-[#2A3654] cursor-pointer">
+                    <input
+                      id="shape-fill-color"
+                      type="color"
+                      value={layer.fillColor ?? '#8B5CF6'}
+                      onChange={(e) =>
+                        updateLayer(layer.id, { fillColor: e.target.value }, true, 'Change Fill')
+                      }
+                      className="w-5 h-5 bg-transparent border-0 cursor-pointer"
+                    />
+                    <span className="font-mono text-xs text-[#F8FAFC] uppercase">
+                      {layer.fillColor ?? '#8B5CF6'}
+                    </span>
+                  </label>
+                </div>
+
+                <QamarSliderRow
+                  id="shape-stroke-width"
+                  label="Stroke Width"
+                  value={layer.strokeWidth ?? 0}
+                  min={0}
+                  max={20}
+                  step={1}
+                  displayValue={`${layer.strokeWidth ?? 0}px`}
+                  onPointerDown={() => pushHistorySnapshot('Edit Shape Stroke')}
+                  onChange={(v) => updateLayer(layer.id, { strokeWidth: v }, false)}
+                />
+              </div>
+            ) : (
+              <div className="rounded-xl bg-[#0B0F19] border border-[#2A3654] p-4 text-center space-y-3">
+                <p className="text-xs text-[#94A3B8]">
+                  Select a Text or Shape layer to customize style options, or create a new Text layer.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => addTextLayer()}
+                  className="min-h-[38px] px-3.5 rounded-xl bg-[#8B5CF6] hover:bg-[#7C3AED] text-xs font-semibold text-[#F8FAFC] inline-flex items-center gap-1.5"
+                >
+                  <Type className="w-3.5 h-3.5" />
+                  Add Text Layer
+                </button>
+              </div>
+            )}
+          </section>
+        )}
+      </div>
+    </div>
+  );
+};

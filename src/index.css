@@ -1,0 +1,131 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --qamar-canvas: #0B0F19;
+    --qamar-panel: #131A2A;
+    --qamar-elevated: #1C253B;
+    --qamar-border: #2A3654;
+    --qamar-accent: #8B5CF6;
+    --qamar-amber: #FBBF24;
+    --qamar-mint: #34D399;
+    --qamar-text: #F8FAFC;
+    --qamar-muted: #94A3B8;
+  }
+
+  html,
+  body,
+  #root {
+    height: 100%;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    background-color: #0B0F19;
+    color: #F8FAFC;
+    font-family: 'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+    overscroll-behavior: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  h1,
+  h2,
+  h3,
+  .font-display {
+    font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  }
+
+  .font-mono {
+    font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Custom sleek Moonlit Qamar range sliders with filled purple progress track */
+input[type='range'].qamar-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  background: linear-gradient(
+    to right,
+    #8B5CF6 0%,
+    #8B5CF6 var(--slider-pct, 50%),
+    #2A3654 var(--slider-pct, 50%),
+    #2A3654 100%
+  );
+  height: 6px;
+  border-radius: 9999px;
+  outline: none;
+  cursor: pointer;
+}
+
+input[type='range'].qamar-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 17px;
+  height: 17px;
+  border-radius: 9999px;
+  background: #8B5CF6;
+  border: 2px solid #F8FAFC;
+  box-shadow: 0 0 0 3px rgba(139, 92, 246, 0.22);
+  cursor: pointer;
+  transition: transform 140ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 140ms ease;
+}
+
+input[type='range'].qamar-slider::-webkit-slider-thumb:hover {
+  box-shadow: 0 0 0 5px rgba(139, 92, 246, 0.32);
+}
+
+input[type='range'].qamar-slider::-webkit-slider-thumb:active {
+  transform: scale(1.16);
+}
+
+input[type='range'].qamar-slider::-moz-range-thumb {
+  width: 17px;
+  height: 17px;
+  border-radius: 9999px;
+  background: #8B5CF6;
+  border: 2px solid #F8FAFC;
+  box-shadow: 0 0 0 3px rgba(139, 92, 246, 0.22);
+  cursor: pointer;
+}
+
+/* Subtle dark scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: #131A2A;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #2A3654;
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #3B4C73;
+}
+
+/* Transparency checkerboard helper for color/bg previews */
+.qamar-checkerboard {
+  background-color: #161B26;
+  background-image:
+    linear-gradient(45deg, #1E2433 25%, transparent 25%),
+    linear-gradient(-45deg, #1E2433 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, #1E2433 75%),
+    linear-gradient(-45deg, transparent 75%, #1E2433 75%);
+  background-size: 16px 16px;
+  background-position: 0 0, 0 8px, 8px -8px, -8px 0;
+}
+
+/* Tactile active glow & glass surfaces */
+.qamar-active-glow {
+  box-shadow: 0 0 18px rgba(139, 92, 246, 0.28), inset 0 1px 0 rgba(248, 250, 252, 0.14);
+}
+
+.qamar-glass {
+  background: rgba(19, 26, 42, 0.88);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
