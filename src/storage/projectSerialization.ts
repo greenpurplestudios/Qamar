@@ -1,5 +1,7 @@
 import type {
   AnimatableProperty,
+  AudioTrack,
+  BlendModeType,
   Composition,
   EasingCurve,
   EasingKind,
@@ -10,20 +12,40 @@ import type {
   MotionModifier,
   Project,
   RasterAsset,
+  ShaderEffect,
+  ShaderEffectType,
   TextStyle,
 } from '../types/qamar';
 import { ANIMATABLE_PROPERTIES, DEFAULT_EASING_CURVE } from '../engine/animationEvaluator';
 import { DEFAULT_TEXT_STYLE } from '../engine/textRenderer';
+import { SHADER_EFFECT_CATALOG } from '../engine/shaderFilters';
 
 export interface ProjectBackupFile {
   format: 'qamar-project-backup';
-  version: 1 | 2;
+  version: 1 | 2 | 3;
   exportedAt: number;
   project: Project;
 }
 
 const VALID_FPS: readonly FrameRate[] = [24, 30, 60];
 const VALID_LAYER_TYPES = new Set(['image', 'paint', 'shape', 'group', 'text']);
+const VALID_BLEND_MODES = new Set<BlendModeType>([
+  'normal',
+  'multiply',
+  'screen',
+  'add',
+  'overlay',
+  'soft-light',
+]);
+const VALID_SHADER_TYPES = new Set<ShaderEffectType>([
+  'waveWarp',
+  'glow',
+  'chromaticAberration',
+  'gaussianBlur',
+  'motionBlur',
+  'pixelate',
+  'colorAdjust',
+]);
 const VALID_EASING_KINDS = new Set<EasingKind>([
   'linear',
   'cubicBezier',
@@ -36,7 +58,7 @@ const VALID_EASING_KINDS = new Set<EasingKind>([
 export function serializeProjectToJson(project: Project): string {
   const payload: ProjectBackupFile = {
     format: 'qamar-project-backup',
-    version: 2,
+    version: 3,
     exportedAt: Date.now(),
     project,
   };
@@ -124,7 +146,7 @@ export function validateProjectObject(obj: Record<string, unknown>): Project {
   const now = Date.now();
   return {
     id: typeof obj.id === 'string' && obj.id ? obj.id : `proj_${now}`,
-    schemaVersion: 2,
+    schemaVersion: 3,
     name: obj.name.trim(),
     width: Math.round(width),
     height: Math.round(height),
@@ -135,6 +157,8 @@ export function validateProjectObject(obj: Record<string, unknown>): Project {
     rootCompositionId,
     compositions,
     assets,
+    audioTrack: validateAudioTrack(obj.audioTrack),
+    beatMarkers: validateBeatMarkers(obj.beatMarkers),
     createdAt: Number(obj.createdAt) || now,
     updatedAt: Number(obj.updatedAt) || now,
     thumbnailDataUrl:
@@ -290,6 +314,116 @@ function validateTextStyle(raw: unknown): TextStyle | undefined {
   };
 }
 
+function validateAudioTrack(raw: unknown): AudioTrack | null | undefined {
+  if (raw === null || raw === undefined) return raw === null ? null : undefined;
+  if (typeof raw !== 'object') return undefined;
+  const a = raw as Record<string, unknown>;
+  if (typeof a.dataUrl !== 'string' || !a.dataUrl.startsWith('data:audio/')) {
+    return undefined;
+  }
+  const peaks = Array.isArray(a.peaks)
+    ? a.peaks
+        .map((n) => Number(n))
+        .filter((n) => Number.isFinite(n))
+        .map((n) => Math.max(0, Math.min(1, n)))
+    : [];
+  return {
+    id: typeof a.id === 'string' && a.id ? a.id : `audio_${Date.now()}`,
+    name: typeof a.name === 'string' && a.name ? a.name : 'Audio Track',
+    mimeType: typeof a.mimeType === 'string' && a.mimeType ? a.mimeType : 'audio/mpeg',
+    dataUrl: a.dataUrl,
+    durationSec: Math.max(0, Number(a.durationSec) || 0),
+    peaks,
+    volume: clamp01(typeof a.volume === 'number' ? a.volume : 0.85),
+    muted: Boolean(a.muted),
+    offsetFrames: Math.max(0, Math.round(Number(a.offsetFrames) || 0)),
+  };
+}
+
+function validateBeatMarkers(raw: unknown): number[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const unique = new Set<number>();
+  for (const item of raw) {
+    const n = Number(item);
+    if (Number.isFinite(n) && n >= 0) {
+      unique.add(Math.round(n));
+    }
+  }
+  return Array.from(unique).sort((a, b) => a - b);
+}
+
+function validateShaderEffects(raw: unknown): ShaderEffect[] | undefined {
+  if (!Array.isArray(raw) || raw.length === 0) return undefined;
+  const list: ShaderEffect[] = [];
+
+  raw.forEach((item, idx) => {
+    if (!item || typeof item !== 'object') return;
+    const e = item as Record<string, unknown>;
+    if (typeof e.type !== 'string' || !VALID_SHADER_TYPES.has(e.type as ShaderEffectType)) {
+      return;
+    }
+    const type = e.type as ShaderEffectType;
+    const meta = SHADER_EFFECT_CATALOG[type];
+    const rawParams =
+      e.params && typeof e.params === 'object' && !Array.isArray(e.params)
+        ? (e.params as Record<string, unknown>)
+        : {};
+    const params: Record<string, number> = {};
+    for (const spec of meta.params) {
+      const val = Number(rawParams[spec.key]);
+      params[spec.key] = Number.isFinite(val)
+        ? Math.max(spec.min, Math.min(spec.max, val))
+        : spec.defaultValue;
+    }
+
+    let keyframes: Record<string, Keyframe[]> | undefined;
+    if (e.keyframes && typeof e.keyframes === 'object' && !Array.isArray(e.keyframes)) {
+      const kfMap: Record<string, Keyframe[]> = {};
+      let hasAny = false;
+      for (const spec of meta.params) {
+        const arr = (e.keyframes as Record<string, unknown>)[spec.key];
+        if (!Array.isArray(arr) || arr.length === 0) continue;
+        const validTrack: Keyframe[] = [];
+        arr.forEach((kfItem, kIdx) => {
+          if (!kfItem || typeof kfItem !== 'object') return;
+          const k = kfItem as Record<string, unknown>;
+          const frame = Number(k.frame);
+          const value = Number(k.value);
+          if (!Number.isFinite(frame) || !Number.isFinite(value)) return;
+          validTrack.push({
+            id: typeof k.id === 'string' && k.id ? k.id : `kf_fx_${idx}_${spec.key}_${kIdx}`,
+            frame: Math.max(0, Math.round(frame)),
+            value: Math.max(spec.min, Math.min(spec.max, value)),
+            easing: validateEasing(k.easing),
+          });
+        });
+        if (validTrack.length > 0) {
+          validTrack.sort((a, b) => a.frame - b.frame);
+          kfMap[spec.key] = validTrack;
+          hasAny = true;
+        }
+      }
+      if (hasAny) keyframes = kfMap;
+    }
+
+    list.push({
+      id: typeof e.id === 'string' && e.id ? e.id : `fx_${idx}`,
+      type,
+      enabled: e.enabled !== false,
+      params,
+      color:
+        meta.hasColor
+          ? typeof e.color === 'string'
+            ? e.color
+            : meta.defaultColor
+          : undefined,
+      keyframes,
+    });
+  });
+
+  return list.length > 0 ? list : undefined;
+}
+
 function validateLayer(rawLayer: unknown, index: number): Layer {
   if (!rawLayer || typeof rawLayer !== 'object') {
     throw new Error(`Invalid layer at index ${index}`);
@@ -301,6 +435,10 @@ function validateLayer(rawLayer: unknown, index: number): Layer {
   const t = (l.transform && typeof l.transform === 'object'
     ? (l.transform as Record<string, unknown>)
     : {}) as Record<string, unknown>;
+  const blendMode: BlendModeType | undefined =
+    typeof l.blendMode === 'string' && VALID_BLEND_MODES.has(l.blendMode as BlendModeType)
+      ? (l.blendMode as BlendModeType)
+      : undefined;
 
   return {
     id: typeof l.id === 'string' && l.id ? l.id : `layer_${index}`,
@@ -309,6 +447,8 @@ function validateLayer(rawLayer: unknown, index: number): Layer {
     visible: l.visible !== false,
     locked: Boolean(l.locked),
     alphaLock: Boolean(l.alphaLock),
+    clipToBelow: Boolean(l.clipToBelow),
+    blendMode: blendMode ?? 'normal',
     opacity: clamp01(typeof l.opacity === 'number' ? l.opacity : 1),
     parentId: typeof l.parentId === 'string' ? l.parentId : null,
     width,
@@ -336,6 +476,7 @@ function validateLayer(rawLayer: unknown, index: number): Layer {
       : undefined,
     keyframes: validateKeyframes(l.keyframes),
     modifiers: validateModifiers(l.modifiers),
+    effects: validateShaderEffects(l.effects),
   };
 }
 

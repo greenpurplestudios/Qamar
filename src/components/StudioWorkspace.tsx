@@ -24,6 +24,7 @@ import { LayersPanel } from './LayersPanel';
 import { InspectorPanel } from './InspectorPanel';
 import { TimelineBar } from './TimelineBar';
 import { GraphEditorModal } from './GraphEditorModal';
+import { audioController } from '../engine/audioEngine';
 
 function downloadJsonFile(filename: string, content: string): void {
   const blob = new Blob([content], { type: 'application/json' });
@@ -52,6 +53,7 @@ export const StudioWorkspace: React.FC = () => {
     (s) => s.exportActiveProjectJson
   );
   const nudgeSelectedLayer = useProjectStore((s) => s.nudgeSelectedLayer);
+  const toggleBeatMarkerAtFrame = useProjectStore((s) => s.toggleBeatMarkerAtFrame);
   const notice = useProjectStore((s) => s.notice);
   const clearNotice = useProjectStore((s) => s.clearNotice);
   const setNotice = useProjectStore((s) => s.setNotice);
@@ -76,21 +78,59 @@ export const StudioWorkspace: React.FC = () => {
   const fps = activeProject?.fps ?? 30;
   const durationFrames = activeProject?.durationFrames ?? 120;
 
+  const audioTrack = activeProject?.audioTrack ?? null;
+
   useEffect(() => {
     resetTimeline();
+    audioController.stop();
   }, [activeProject?.id, resetTimeline]);
+
+  // Preload decoded Web Audio buffer when a project audio track is attached
+  useEffect(() => {
+    void audioController.preloadTrack(audioTrack);
+    return () => {
+      audioController.stop();
+    };
+  }, [audioTrack?.id, audioTrack?.dataUrl]);
+
+  // Live volume & mute updates while playing
+  useEffect(() => {
+    if (audioTrack) {
+      audioController.setVolume(audioTrack.volume, audioTrack.muted);
+    }
+  }, [audioTrack?.volume, audioTrack?.muted]);
+
+  // Synchronize Web Audio playback with Play/Pause state
+  useEffect(() => {
+    if (isPlaying && audioTrack) {
+      void audioController.playFromFrame(
+        audioTrack,
+        useTimelineStore.getState().currentFrame,
+        fps
+      );
+    } else {
+      audioController.stop();
+    }
+  }, [isPlaying, audioTrack?.id, fps]);
 
   // Host FPS-accurate playback loop in StudioWorkspace so Play/Pause continues working in Focus Mode
   useEffect(() => {
     if (!isPlaying || !activeProject) return;
     const intervalMs = Math.max(16, Math.round(1000 / fps));
     const id = window.setInterval(() => {
+      const prevFrame = useTimelineStore.getState().currentFrame;
       stepFrame(1, durationFrames);
+      const nextFrame = useTimelineStore.getState().currentFrame;
+      // Re-sync audio cleanly on loop wrap back to frame 0
+      const track = useProjectStore.getState().activeProject?.audioTrack;
+      if (track && nextFrame < prevFrame) {
+        void audioController.playFromFrame(track, nextFrame, fps);
+      }
     }, intervalMs);
     return () => window.clearInterval(id);
   }, [isPlaying, activeProject, fps, durationFrames, stepFrame]);
 
-  // Global keyboard shortcuts (Undo/Redo, Space Play/Pause, Focus Mode, Tools, 1px Arrow Nudge)
+  // Global keyboard shortcuts (Undo/Redo, Space Play/Pause, M Mark Beat, Focus Mode, Tools, 1px Arrow Nudge)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
@@ -135,7 +175,10 @@ export const StudioWorkspace: React.FC = () => {
         else if (key === 'e') setActiveTool('eraser');
         else if (key === 'h') setActiveTool('hand');
         else if (key === 'f') toggleFocusMode();
-        else if (e.key === 'ArrowUp') {
+        else if (key === 'm') {
+          e.preventDefault();
+          toggleBeatMarkerAtFrame(useTimelineStore.getState().currentFrame);
+        } else if (e.key === 'ArrowUp') {
           e.preventDefault();
           nudgeSelectedLayer(0, e.shiftKey ? -10 : -1);
         } else if (e.key === 'ArrowDown') {
@@ -153,7 +196,16 @@ export const StudioWorkspace: React.FC = () => {
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [undo, redo, setActiveTool, nudgeSelectedLayer, togglePlay, toggleFocusMode, setFocusMode]);
+  }, [
+    undo,
+    redo,
+    setActiveTool,
+    nudgeSelectedLayer,
+    togglePlay,
+    toggleFocusMode,
+    setFocusMode,
+    toggleBeatMarkerAtFrame,
+  ]);
 
   if (!activeProject) return null;
 

@@ -6,6 +6,14 @@ export type ShapeKind = 'rectangle' | 'roundedRect' | 'ellipse' | 'crescent' | '
 
 export type ToolType = 'select' | 'anchor' | 'brush' | 'eraser' | 'hand';
 
+export type BlendModeType =
+  | 'normal'
+  | 'multiply'
+  | 'screen'
+  | 'add'
+  | 'overlay'
+  | 'soft-light';
+
 export type AnimatableProperty =
   | 'x'
   | 'y'
@@ -80,6 +88,41 @@ export interface WiggleModifier {
 
 export type MotionModifier = SwingModifier | OscillateModifier | WiggleModifier;
 
+export type ShaderEffectType =
+  | 'waveWarp'
+  | 'glow'
+  | 'chromaticAberration'
+  | 'gaussianBlur'
+  | 'motionBlur'
+  | 'pixelate'
+  | 'colorAdjust';
+
+export interface ShaderEffect {
+  id: string;
+  type: ShaderEffectType;
+  enabled: boolean;
+  /** Numeric shader parameters (all animatable via keyframes) */
+  params: Record<string, number>;
+  /** Optional hex color (used by Glow / Outer Bloom) */
+  color?: string;
+  /** Optional per-parameter keyframe tracks */
+  keyframes?: Record<string, Keyframe[]>;
+}
+
+export interface AudioTrack {
+  id: string;
+  name: string;
+  mimeType: string;
+  /** Data URL stored locally in IndexedDB and self-contained .json backups */
+  dataUrl: string;
+  durationSec: number;
+  /** Precomputed normalized amplitude peaks (0..1) for crisp timeline waveform */
+  peaks: number[];
+  volume: number; // 0..1
+  muted: boolean;
+  offsetFrames: number;
+}
+
 export interface TextStyle {
   content: string;
   fontFamily: string;
@@ -115,6 +158,10 @@ export interface Layer {
   visible: boolean;
   locked: boolean;
   alphaLock: boolean;
+  /** Phase 3 Clipping Mask: clips this layer to the alpha channel of the base layer directly below */
+  clipToBelow?: boolean;
+  /** Phase 3 Native PixiJS v8 Blend Mode */
+  blendMode?: BlendModeType;
   opacity: number; // 0..1
   parentId: string | null;
   transform: LayerTransform;
@@ -140,6 +187,8 @@ export interface Layer {
   keyframes?: LayerKeyframes;
   /** Phase 2 non-destructive procedural motion modifiers */
   modifiers?: MotionModifier[];
+  /** Phase 3 animatable WebGL/GLSL shader effects */
+  effects?: ShaderEffect[];
 }
 
 export interface Composition {
@@ -162,7 +211,7 @@ export interface RasterAsset {
 
 export interface Project {
   id: string;
-  schemaVersion: 1 | 2;
+  schemaVersion: 1 | 2 | 3;
   name: string;
   width: number;
   height: number;
@@ -173,6 +222,10 @@ export interface Project {
   rootCompositionId: string;
   compositions: Record<string, Composition>;
   assets: Record<string, RasterAsset>;
+  /** Phase 3 local audio track stored in IndexedDB */
+  audioTrack?: AudioTrack | null;
+  /** Phase 3 timeline beat-sync marker frames */
+  beatMarkers?: number[];
   createdAt: number;
   updatedAt: number;
   thumbnailDataUrl?: string;
@@ -217,6 +270,7 @@ export interface ViewportTransform {
 export interface HistorySnapshot {
   compositions: Record<string, Composition>;
   assets: Record<string, RasterAsset>;
+  beatMarkers?: number[];
   selectedLayerId: string | null;
   compositionStack: string[];
   label: string;
@@ -224,6 +278,9 @@ export interface HistorySnapshot {
 
 export interface SelectedKeyframeRef {
   layerId: string;
-  property: AnimatableProperty;
+  /** AnimatableProperty for layer transform tracks, or param key when effectId is set */
+  property: AnimatableProperty | string;
+  /** Present when editing an animatable WebGL shader effect parameter keyframe */
+  effectId?: string;
   keyframeId: string;
 }

@@ -5,6 +5,7 @@ import {
   ChevronDown,
   ChevronRight,
   Copy,
+  CornerDownRight,
   Diamond,
   Eye,
   EyeOff,
@@ -15,14 +16,16 @@ import {
   Lock,
   Paintbrush,
   Shapes,
+  Sparkles,
   Trash2,
   Type,
   Unlock,
   Waves,
 } from 'lucide-react';
-import type { Layer } from '../types/qamar';
+import type { BlendModeType, Layer } from '../types/qamar';
 import { useProjectStore } from '../store/useProjectStore';
 import { wouldCreateCycle } from '../engine/transformMath';
+import { BLEND_MODE_OPTIONS } from '../engine/shaderFilters';
 
 function LayerTypeIcon({ type }: { type: Layer['type'] }) {
   switch (type) {
@@ -110,10 +113,24 @@ export const LayersPanel: React.FC = () => {
             const canMoveDown = compIndex > 0;
 
             const hasKeyframes = Boolean(
-              layer.keyframes &&
-                Object.values(layer.keyframes).some((t) => t && t.length > 0)
+              (layer.keyframes &&
+                Object.values(layer.keyframes).some((t) => t && t.length > 0)) ||
+                (layer.effects &&
+                  layer.effects.some(
+                    (fx) =>
+                      fx.keyframes &&
+                      Object.values(fx.keyframes).some((t) => t && t.length > 0)
+                  ))
             );
             const activeModifiers = (layer.modifiers ?? []).filter((m) => m.enabled).length;
+            const activeShaders = (layer.effects ?? []).filter((e) => e.enabled).length;
+            const blendMode = layer.blendMode ?? 'normal';
+            const blendLabel =
+              blendMode !== 'normal'
+                ? BLEND_MODE_OPTIONS.find((b) => b.value === blendMode)?.label.split(' ')[0] ??
+                  blendMode
+                : null;
+            const canClipBelow = compIndex > 0;
             const opacityPct = Math.round(layer.opacity * 100);
 
             return (
@@ -132,7 +149,7 @@ export const LayersPanel: React.FC = () => {
               >
                 {/* Primary Layer Row */}
                 <div className="flex items-center gap-1 px-2 py-1.5">
-                  {/* Expand/Collapse for Groups */}
+                  {/* Expand/Collapse for Groups or Clipping Mask Downward-Arrow Indent */}
                   {layer.type === 'group' ? (
                     <button
                       type="button"
@@ -153,6 +170,14 @@ export const LayersPanel: React.FC = () => {
                         <ChevronRight className="w-3.5 h-3.5" />
                       )}
                     </button>
+                  ) : layer.clipToBelow ? (
+                    <span
+                      title="Clipped to layer below"
+                      aria-label="Clipped to layer below"
+                      className="min-w-[22px] pl-1 flex items-center justify-center text-[#34D399] shrink-0"
+                    >
+                      <CornerDownRight className="w-3.5 h-3.5" />
+                    </span>
                   ) : (
                     <span className="w-1 shrink-0" aria-hidden="true" />
                   )}
@@ -162,11 +187,13 @@ export const LayersPanel: React.FC = () => {
                     type="button"
                     onClick={() => selectLayer(layer.id)}
                     aria-label={`Select layer ${layer.name}`}
-                    className="flex-1 min-w-0 min-h-[40px] flex items-center gap-2 text-left rounded-lg px-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8B5CF6]"
+                    className={`flex-1 min-w-0 min-h-[40px] flex items-center gap-2 text-left rounded-lg px-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8B5CF6] ${
+                      layer.clipToBelow ? 'pl-1.5 border-l border-[#34D399]/50' : ''
+                    }`}
                   >
                     <LayerTypeIcon type={layer.type} />
                     <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex items-center gap-1.5 flex-wrap">
                         <span
                           className={`text-[13px] font-medium truncate ${
                             isSelected ? 'text-[#F8FAFC]' : 'text-[#F8FAFC]/90'
@@ -179,9 +206,22 @@ export const LayersPanel: React.FC = () => {
                             <Diamond className="w-2.5 h-2.5 text-[#FBBF24] fill-[#FBBF24]" />
                           </span>
                         )}
+                        {activeShaders > 0 && (
+                          <span title={`${activeShaders} active WebGL shader(s)`} className="shrink-0">
+                            <Sparkles className="w-3 h-3 text-[#34D399]" />
+                          </span>
+                        )}
                         {activeModifiers > 0 && (
                           <span title={`${activeModifiers} active motion modifier(s)`} className="shrink-0">
                             <Waves className="w-3 h-3 text-[#8B5CF6]" />
+                          </span>
+                        )}
+                        {layer.clipToBelow && (
+                          <span
+                            className="shrink-0 text-[10px] font-semibold px-1.5 py-0.5 rounded bg-[#34D399]/18 text-[#34D399] border border-[#34D399]/40"
+                            title="Clipping Mask active"
+                          >
+                            Clip
                           </span>
                         )}
                         {layer.alphaLock && (
@@ -190,6 +230,14 @@ export const LayersPanel: React.FC = () => {
                             title="Alpha Lock active"
                           >
                             Alpha
+                          </span>
+                        )}
+                        {blendLabel && (
+                          <span
+                            className="shrink-0 text-[10px] font-mono px-1.5 py-0.5 rounded bg-[#8B5CF6]/18 text-[#C4B5FD] border border-[#8B5CF6]/35"
+                            title={`Blend mode: ${blendMode}`}
+                          >
+                            {blendLabel}
                           </span>
                         )}
                       </div>
@@ -321,6 +369,36 @@ export const LayersPanel: React.FC = () => {
                       </select>
                     </div>
 
+                    {/* Blend Mode Selector (Native PixiJS v8 WebGL) */}
+                    <div className="flex items-center gap-2">
+                      <label
+                        htmlFor={`blend-select-${layer.id}`}
+                        className="text-xs text-[#94A3B8] w-16 shrink-0"
+                      >
+                        Blend
+                      </label>
+                      <select
+                        id={`blend-select-${layer.id}`}
+                        aria-label={`Blend mode for ${layer.name}`}
+                        value={blendMode}
+                        onChange={(e) =>
+                          updateLayer(
+                            layer.id,
+                            { blendMode: e.target.value as BlendModeType },
+                            true,
+                            'Change Blend Mode'
+                          )
+                        }
+                        className="flex-1 min-w-0 h-9 px-2.5 rounded-lg bg-[#131A2A] border border-[#2A3654] text-xs text-[#F8FAFC] focus:outline-none focus:border-[#8B5CF6]"
+                      >
+                        {BLEND_MODE_OPTIONS.map((opt) => (
+                          <option key={opt.value} value={opt.value}>
+                            {opt.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
                     {/* Opacity Slider with Filled Purple Track & Value Pill */}
                     <div className="flex items-center gap-2.5">
                       <label
@@ -348,7 +426,61 @@ export const LayersPanel: React.FC = () => {
                       </span>
                     </div>
 
-                    {/* Action Row: Reorder Up/Down, Alpha Lock (for raster), Duplicate, Delete */}
+                    {/* Clipping Mask & Alpha Lock Row (ibisPaint-style Mint Aurora badges) */}
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <button
+                        type="button"
+                        disabled={!canClipBelow}
+                        onClick={() =>
+                          updateLayer(
+                            layer.id,
+                            { clipToBelow: !layer.clipToBelow },
+                            true,
+                            'Toggle Clipping Mask'
+                          )
+                        }
+                        aria-pressed={Boolean(layer.clipToBelow)}
+                        aria-label={`Toggle clipping mask for ${layer.name}`}
+                        title={
+                          canClipBelow
+                            ? 'Clip this layer to the alpha silhouette of the layer below'
+                            : 'Bottom layer cannot clip below'
+                        }
+                        className={`flex-1 min-h-[34px] px-2.5 rounded-lg border text-xs font-medium inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap disabled:opacity-35 ${
+                          layer.clipToBelow
+                            ? 'bg-[#34D399]/20 border-[#34D399] text-[#34D399]'
+                            : 'bg-[#1C253B] border-[#2A3654] text-[#94A3B8] hover:text-[#F8FAFC]'
+                        }`}
+                      >
+                        <CornerDownRight className="w-3.5 h-3.5 shrink-0" />
+                        <span>Clip Below</span>
+                      </button>
+
+                      {(layer.type === 'paint' || layer.type === 'image') && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateLayer(
+                              layer.id,
+                              { alphaLock: !layer.alphaLock },
+                              true,
+                              'Toggle Alpha Lock'
+                            )
+                          }
+                          aria-pressed={layer.alphaLock}
+                          aria-label={`Toggle alpha lock for ${layer.name}`}
+                          className={`flex-1 min-h-[34px] px-2.5 rounded-lg border text-xs font-medium transition-colors whitespace-nowrap ${
+                            layer.alphaLock
+                              ? 'bg-[#34D399]/20 border-[#34D399] text-[#34D399]'
+                              : 'bg-[#1C253B] border-[#2A3654] text-[#94A3B8] hover:text-[#F8FAFC]'
+                          }`}
+                        >
+                          Alpha Lock
+                        </button>
+                      )}
+                    </div>
+
+                    {/* Action Row: Reorder Up/Down, Duplicate, Delete */}
                     <div className="flex items-center justify-between gap-1.5 pt-0.5">
                       <div className="flex items-center gap-1">
                         <button
@@ -371,29 +503,6 @@ export const LayersPanel: React.FC = () => {
                         >
                           <ArrowDown className="w-3.5 h-3.5" />
                         </button>
-
-                        {(layer.type === 'paint' || layer.type === 'image') && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              updateLayer(
-                                layer.id,
-                                { alphaLock: !layer.alphaLock },
-                                true,
-                                'Toggle Alpha Lock'
-                              )
-                            }
-                            aria-pressed={layer.alphaLock}
-                            aria-label={`Toggle alpha lock for ${layer.name}`}
-                            className={`min-h-[36px] px-2.5 rounded-lg border text-xs font-medium transition-colors whitespace-nowrap ${
-                              layer.alphaLock
-                                ? 'bg-[#34D399]/20 border-[#34D399] text-[#34D399]'
-                                : 'bg-[#1C253B] border-[#2A3654] text-[#94A3B8] hover:text-[#F8FAFC]'
-                            }`}
-                          >
-                            Alpha Lock
-                          </button>
-                        )}
                       </div>
 
                       <div className="flex items-center gap-1">

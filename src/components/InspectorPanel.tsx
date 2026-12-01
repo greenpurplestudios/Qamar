@@ -22,12 +22,22 @@ import {
   Unlink,
   Waves,
 } from 'lucide-react';
-import type { AnimatableProperty, MotionModifier, TextStyle } from '../types/qamar';
+import type {
+  AnimatableProperty,
+  MotionModifier,
+  ShaderEffect,
+  TextStyle,
+} from '../types/qamar';
 import { useProjectStore } from '../store/useProjectStore';
 import { QAMAR_SWATCHES, useToolStore } from '../store/useToolStore';
 import { useTimelineStore } from '../store/useTimelineStore';
 import { normalizeAngle, roundTo } from '../engine/transformMath';
-import { evaluateLayerAtFrame } from '../engine/animationEvaluator';
+import { evaluateLayerAtFrame, sortKeyframes } from '../engine/animationEvaluator';
+import {
+  evaluateShaderEffectAtFrame,
+  SHADER_EFFECT_CATALOG,
+  SHADER_EFFECT_LIST,
+} from '../engine/shaderFilters';
 import { DEFAULT_TEXT_STYLE, QAMAR_FONTS } from '../engine/textRenderer';
 
 function sliderPct(value: number, min: number, max: number): string {
@@ -201,11 +211,18 @@ export const InspectorPanel: React.FC = () => {
   const addMotionModifier = useProjectStore((s) => s.addMotionModifier);
   const updateMotionModifier = useProjectStore((s) => s.updateMotionModifier);
   const removeMotionModifier = useProjectStore((s) => s.removeMotionModifier);
+  const addShaderEffect = useProjectStore((s) => s.addShaderEffect);
+  const updateShaderEffect = useProjectStore((s) => s.updateShaderEffect);
+  const updateShaderEffectParam = useProjectStore((s) => s.updateShaderEffectParam);
+  const removeShaderEffect = useProjectStore((s) => s.removeShaderEffect);
+  const toggleShaderEffectKeyframe = useProjectStore((s) => s.toggleShaderEffectKeyframe);
   const pushHistorySnapshot = useProjectStore((s) => s.pushHistorySnapshot);
 
   const currentFrame = useTimelineStore((s) => s.currentFrame);
+  const openGraphEditor = useTimelineStore((s) => s.openGraphEditor);
 
   const [activeTab, setActiveTab] = useState<'transform' | 'effects' | 'style'>('transform');
+  const [effectsSection, setEffectsSection] = useState<'shaders' | 'motion'>('shaders');
   const [nudgeStep, setNudgeStep] = useState<1 | 10>(1);
 
   if (!activeProject) return null;
@@ -419,7 +436,193 @@ export const InspectorPanel: React.FC = () => {
     );
   };
 
+  const renderShaderCard = (fx: ShaderEffect) => {
+    if (!layer) return null;
+    const meta = SHADER_EFFECT_CATALOG[fx.type];
+    const evalParams = evaluateShaderEffectAtFrame(fx, currentFrame);
+    const glowSwatches = ['#8B5CF6', '#FBBF24', '#34D399', '#38BDF8', '#F472B6', '#F8FAFC'];
+
+    return (
+      <div
+        key={fx.id}
+        data-testid={`shader-card-${fx.type}`}
+        className="rounded-xl bg-[#1C253B] border border-[#2A3654] p-3 space-y-3"
+      >
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <Sparkles className="w-3.5 h-3.5 text-[#34D399] shrink-0" />
+            <div className="min-w-0">
+              <div className="text-xs font-semibold text-[#F8FAFC] truncate">
+                {meta.label}
+              </div>
+              <div className="text-[10px] text-[#94A3B8]">{meta.shortTag}</div>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() =>
+                updateShaderEffect(layer.id, fx.id, { enabled: !fx.enabled }, true)
+              }
+              aria-pressed={fx.enabled}
+              aria-label={`Toggle ${meta.label}`}
+              className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border transition-colors ${
+                fx.enabled
+                  ? 'bg-[#34D399]/18 border-[#34D399] text-[#34D399]'
+                  : 'bg-[#0B0F19] border-[#2A3654] text-[#94A3B8]'
+              }`}
+            >
+              {fx.enabled ? 'On' : 'Off'}
+            </button>
+            <button
+              type="button"
+              onClick={() => removeShaderEffect(layer.id, fx.id)}
+              aria-label={`Remove ${meta.label}`}
+              className="w-7 h-7 flex items-center justify-center rounded-lg text-[#94A3B8] hover:text-[#FB7185] hover:bg-[#131A2A]"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+
+        {/* Optional Aura / Bloom Color Picker */}
+        {meta.hasColor && (
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between">
+              <span className="text-xs text-[#94A3B8]">Glow Color</span>
+              <label className="flex items-center gap-1.5 px-2 py-0.5 rounded-lg bg-[#0B0F19] border border-[#2A3654] cursor-pointer">
+                <input
+                  type="color"
+                  aria-label={`${meta.label} color`}
+                  value={fx.color ?? meta.defaultColor ?? '#8B5CF6'}
+                  onChange={(e) =>
+                    updateShaderEffect(layer.id, fx.id, { color: e.target.value }, true)
+                  }
+                  className="w-4 h-4 bg-transparent border-0 cursor-pointer"
+                />
+                <span className="font-mono text-[11px] text-[#F8FAFC] uppercase">
+                  {fx.color ?? meta.defaultColor}
+                </span>
+              </label>
+            </div>
+            <div className="grid grid-cols-6 gap-1">
+              {glowSwatches.map((sw) => (
+                <button
+                  key={sw}
+                  type="button"
+                  aria-label={`Set glow color ${sw}`}
+                  onClick={() => updateShaderEffect(layer.id, fx.id, { color: sw }, true)}
+                  className={`h-5 rounded-md border transition-transform ${
+                    (fx.color ?? '').toLowerCase() === sw.toLowerCase()
+                      ? 'border-[#F8FAFC] scale-105'
+                      : 'border-[#2A3654]'
+                  }`}
+                  style={{ backgroundColor: sw }}
+                />
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Animatable Keyframeable Shader Parameters */}
+        <div className="space-y-2.5">
+          {meta.params.map((spec) => {
+            const val = evalParams[spec.key] ?? spec.defaultValue;
+            const track = sortKeyframes(fx.keyframes?.[spec.key] ?? []);
+            const hasKeyHere = track.some((k) => k.frame === currentFrame);
+            const hasAny = track.length > 0;
+            const formatted =
+              spec.step < 0.1
+                ? val.toFixed(2)
+                : spec.step < 1
+                ? val.toFixed(1)
+                : Math.round(val).toString();
+
+            return (
+              <div key={spec.key} className="space-y-1">
+                <div className="flex items-center justify-between gap-1.5 text-xs">
+                  <div className="flex items-center gap-1 min-w-0">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        toggleShaderEffectKeyframe(layer.id, fx.id, spec.key, currentFrame)
+                      }
+                      aria-label={`Toggle ${meta.label} ${spec.label} keyframe`}
+                      title={`Keyframe ${spec.label} at F ${currentFrame}`}
+                      className={`w-5 h-5 flex items-center justify-center rounded transition-colors shrink-0 ${
+                        hasKeyHere
+                          ? 'text-[#FBBF24] bg-[#FBBF24]/15'
+                          : hasAny
+                          ? 'text-[#FBBF24]/65 hover:text-[#FBBF24]'
+                          : 'text-[#94A3B8]/50 hover:text-[#FBBF24]'
+                      }`}
+                    >
+                      <Diamond
+                        className={`w-2.5 h-2.5 ${hasKeyHere ? 'fill-[#FBBF24]' : ''}`}
+                      />
+                    </button>
+                    <label
+                      htmlFor={`${fx.id}-${spec.key}`}
+                      className={`truncate ${hasAny ? 'text-[#F8FAFC]' : 'text-[#94A3B8]'}`}
+                    >
+                      {spec.label}
+                    </label>
+                  </div>
+
+                  <div className="flex items-center gap-1 shrink-0">
+                    {hasAny && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const target =
+                            [...track].reverse().find((k) => k.frame <= currentFrame) ??
+                            track[0];
+                          openGraphEditor({
+                            layerId: layer.id,
+                            effectId: fx.id,
+                            property: spec.key,
+                            keyframeId: target.id,
+                          });
+                        }}
+                        aria-label={`Edit ${spec.label} easing curve`}
+                        title="Open Wave/Bounce Graph Editor"
+                        className="h-5 px-1.5 rounded bg-[#8B5CF6]/20 hover:bg-[#8B5CF6] text-[10px] text-[#C4B5FD] hover:text-[#F8FAFC] transition-colors"
+                      >
+                        Curve
+                      </button>
+                    )}
+                    <span className="font-mono text-[11px] text-[#F8FAFC] px-1.5 py-0.5 rounded-md bg-[#0B0F19] border border-[#2A3654]">
+                      {formatted}
+                      {spec.unit}
+                    </span>
+                  </div>
+                </div>
+
+                <input
+                  id={`${fx.id}-${spec.key}`}
+                  type="range"
+                  min={spec.min}
+                  max={spec.max}
+                  step={spec.step}
+                  value={val}
+                  onPointerDown={() => pushHistorySnapshot(`Edit ${meta.label} ${spec.label}`)}
+                  onChange={(e) =>
+                    updateShaderEffectParam(layer.id, fx.id, spec.key, Number(e.target.value))
+                  }
+                  style={{ '--slider-pct': sliderPct(val, spec.min, spec.max) } as React.CSSProperties}
+                  className="qamar-slider w-full"
+                />
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    );
+  };
+
   const textStyle: TextStyle = layer?.textStyle ?? DEFAULT_TEXT_STYLE;
+  const totalEffectsCount = (layer?.effects?.length ?? 0) + (layer?.modifiers?.length ?? 0);
 
   return (
     <div
@@ -458,11 +661,11 @@ export const InspectorPanel: React.FC = () => {
               : 'text-[#94A3B8] hover:text-[#F8FAFC] hover:bg-[#1C253B]'
           }`}
         >
-          <Waves className="w-3.5 h-3.5" />
+          <Sparkles className="w-3.5 h-3.5" />
           Effects
-          {(layer?.modifiers?.length ?? 0) > 0 && (
+          {totalEffectsCount > 0 && (
             <span className="font-mono text-[10px] px-1 rounded bg-[#0B0F19]/40">
-              {layer?.modifiers?.length}
+              {totalEffectsCount}
             </span>
           )}
         </button>
@@ -896,27 +1099,100 @@ export const InspectorPanel: React.FC = () => {
           </section>
         )}
 
-        {/* TAB 2: PROCEDURAL MOTION MODIFIERS (NON-DESTRUCTIVE) */}
+        {/* TAB 2: WEBGL SHADER EFFECTS & PROCEDURAL MOTION MODIFIERS */}
         {activeTab === 'effects' && (
           <section className="p-4 space-y-4" data-testid="effects-motion-panel">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Waves className="w-4 h-4 text-[#8B5CF6]" />
-                <h3 className="font-display text-sm font-semibold text-[#F8FAFC]">
-                  Procedural Motion
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                {effectsSection === 'shaders' ? (
+                  <Sparkles className="w-4 h-4 text-[#34D399] shrink-0" />
+                ) : (
+                  <Waves className="w-4 h-4 text-[#8B5CF6] shrink-0" />
+                )}
+                <h3 className="font-display text-sm font-semibold text-[#F8FAFC] truncate">
+                  {effectsSection === 'shaders' ? 'Effects / Shaders' : 'Procedural Motion'}
                 </h3>
               </div>
               {layer && (
-                <span className="text-xs text-[#94A3B8] truncate max-w-[120px]">
+                <span className="text-xs text-[#94A3B8] truncate max-w-[110px]">
                   {layer.name}
                 </span>
               )}
             </div>
 
+            {/* Sub-Tab Segmented Switch: Shaders (WebGL) vs Motion */}
+            <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-[#0B0F19] border border-[#2A3654]">
+              <button
+                type="button"
+                onClick={() => setEffectsSection('shaders')}
+                className={`min-h-[32px] px-2 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors ${
+                  effectsSection === 'shaders'
+                    ? 'bg-[#1C253B] text-[#34D399] border border-[#34D399]/45'
+                    : 'text-[#94A3B8] hover:text-[#F8FAFC]'
+                }`}
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                Shaders
+                {(layer?.effects?.length ?? 0) > 0 && (
+                  <span className="font-mono text-[10px] opacity-80">
+                    ({layer?.effects?.length})
+                  </span>
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={() => setEffectsSection('motion')}
+                className={`min-h-[32px] px-2 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors ${
+                  effectsSection === 'motion'
+                    ? 'bg-[#1C253B] text-[#C4B5FD] border border-[#8B5CF6]/50'
+                    : 'text-[#94A3B8] hover:text-[#F8FAFC]'
+                }`}
+              >
+                <Waves className="w-3.5 h-3.5" />
+                Motion
+                {(layer?.modifiers?.length ?? 0) > 0 && (
+                  <span className="font-mono text-[10px] opacity-80">
+                    ({layer?.modifiers?.length})
+                  </span>
+                )}
+              </button>
+            </div>
+
             {!layer ? (
               <p className="text-xs text-[#94A3B8] py-2">
-                Select a layer to stack non-destructive Swing, Oscillate, or Wiggle modifiers.
+                Select a layer to stack keyframeable WebGL shaders or procedural motion modifiers.
               </p>
+            ) : effectsSection === 'shaders' ? (
+              <>
+                <div className="grid grid-cols-2 gap-1.5" data-testid="shader-catalog-grid">
+                  {SHADER_EFFECT_LIST.map((meta) => (
+                    <button
+                      key={meta.type}
+                      type="button"
+                      onClick={() => addShaderEffect(layer.id, meta.type)}
+                      aria-label={`Add ${meta.label} shader`}
+                      className="min-h-[42px] px-2.5 py-1.5 rounded-xl bg-[#1C253B] hover:bg-[#8B5CF6]/20 border border-[#2A3654] hover:border-[#8B5CF6] text-left transition-colors flex flex-col justify-center"
+                    >
+                      <span className="text-[11px] font-semibold text-[#F8FAFC] leading-tight truncate">
+                        + {meta.shortLabel}
+                      </span>
+                      <span className="text-[10px] text-[#94A3B8] leading-tight truncate">
+                        {meta.shortTag}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+
+                {(layer.effects?.length ?? 0) === 0 ? (
+                  <div className="rounded-xl bg-[#0B0F19] border border-[#2A3654] p-4 text-center text-xs text-[#94A3B8]">
+                    No WebGL shaders on this layer yet. Tap any shader above — every parameter can be keyframed on the timeline with Wave/Bounce curves.
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    {layer.effects!.map((fx) => renderShaderCard(fx))}
+                  </div>
+                )}
+              </>
             ) : (
               <>
                 <div className="grid grid-cols-1 gap-1.5">

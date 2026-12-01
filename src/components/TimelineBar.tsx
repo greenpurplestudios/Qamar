@@ -7,14 +7,20 @@ import {
   Copy,
   Diamond,
   Eye,
+  Magnet,
+  Music,
   Pause,
   Play,
   Repeat,
   SkipBack,
+  Sparkles,
   StepBack,
   StepForward,
   Trash2,
+  Volume2,
+  VolumeX,
   Waves,
+  X,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
@@ -27,6 +33,8 @@ import {
   evaluateLayerAtFrame,
   sortKeyframes,
 } from '../engine/animationEvaluator';
+import { SHADER_EFFECT_CATALOG } from '../engine/shaderFilters';
+import { decodeLocalAudioFile } from '../engine/audioEngine';
 
 const PROPERTY_META: Record<AnimatableProperty, { short: string; label: string }> = {
   x: { short: 'Pos X', label: 'Position X' },
@@ -50,6 +58,15 @@ function formatTimecode(frame: number, fps: number): string {
   ).padStart(2, '0')}`;
 }
 
+interface ShaderTrackRow {
+  rowKey: string;
+  effectId: string;
+  paramKey: string;
+  shortLabel: string;
+  fullLabel: string;
+  keyframes: Keyframe[];
+}
+
 export const TimelineBar: React.FC = () => {
   const activeProject = useProjectStore((s) => s.activeProject);
   const compositionStack = useProjectStore((s) => s.compositionStack);
@@ -58,6 +75,12 @@ export const TimelineBar: React.FC = () => {
   const setKeyframe = useProjectStore((s) => s.setKeyframe);
   const deleteKeyframe = useProjectStore((s) => s.deleteKeyframe);
   const moveKeyframeFrame = useProjectStore((s) => s.moveKeyframeFrame);
+  const toggleShaderEffectKeyframe = useProjectStore((s) => s.toggleShaderEffectKeyframe);
+  const deleteShaderEffectKeyframe = useProjectStore((s) => s.deleteShaderEffectKeyframe);
+  const moveShaderEffectKeyframe = useProjectStore((s) => s.moveShaderEffectKeyframe);
+  const setAudioTrack = useProjectStore((s) => s.setAudioTrack);
+  const updateAudioTrack = useProjectStore((s) => s.updateAudioTrack);
+  const toggleBeatMarkerAtFrame = useProjectStore((s) => s.toggleBeatMarkerAtFrame);
   const pushHistorySnapshot = useProjectStore((s) => s.pushHistorySnapshot);
   const setNotice = useProjectStore((s) => s.setNotice);
 
@@ -66,6 +89,7 @@ export const TimelineBar: React.FC = () => {
   const loop = useTimelineStore((s) => s.loop);
   const onionSkinEnabled = useTimelineStore((s) => s.onionSkinEnabled);
   const autoKeyframe = useTimelineStore((s) => s.autoKeyframe);
+  const magneticSnap = useTimelineStore((s) => s.magneticSnap);
   const timelineZoom = useTimelineStore((s) => s.timelineZoom);
   const timelineExpanded = useTimelineStore((s) => s.timelineExpanded);
   const selectedKeyframe = useTimelineStore((s) => s.selectedKeyframe);
@@ -77,6 +101,7 @@ export const TimelineBar: React.FC = () => {
   const toggleLoop = useTimelineStore((s) => s.toggleLoop);
   const toggleOnionSkin = useTimelineStore((s) => s.toggleOnionSkin);
   const toggleAutoKeyframe = useTimelineStore((s) => s.toggleAutoKeyframe);
+  const toggleMagneticSnap = useTimelineStore((s) => s.toggleMagneticSnap);
   const setTimelineZoom = useTimelineStore((s) => s.setTimelineZoom);
   const setTimelineExpanded = useTimelineStore((s) => s.setTimelineExpanded);
   const setSelectedKeyframe = useTimelineStore((s) => s.setSelectedKeyframe);
@@ -86,10 +111,12 @@ export const TimelineBar: React.FC = () => {
   const tracksInnerRef = useRef<HTMLDivElement | null>(null);
   const leftTracksScrollRef = useRef<HTMLDivElement | null>(null);
   const rightTracksScrollRef = useRef<HTMLDivElement | null>(null);
+  const audioInputRef = useRef<HTMLInputElement | null>(null);
   const scrubbingRef = useRef(false);
   const draggingKfRef = useRef<{
     layerId: string;
-    property: AnimatableProperty;
+    property: string;
+    effectId?: string;
     keyframeId: string;
     startX: number;
     moved: boolean;
@@ -100,6 +127,8 @@ export const TimelineBar: React.FC = () => {
 
   const fps = activeProject?.fps ?? 30;
   const durationFrames = activeProject?.durationFrames ?? 120;
+  const beatMarkers = activeProject?.beatMarkers ?? [];
+  const audioTrack = activeProject?.audioTrack ?? null;
 
   const activeCompId = activeProject
     ? compositionStack[compositionStack.length - 1] ?? activeProject.rootCompositionId
@@ -122,6 +151,29 @@ export const TimelineBar: React.FC = () => {
     return [...withKeys, ...withoutKeys];
   }, [selectedLayer]);
 
+  // Keyframed WebGL Shader Effect tracks for the selected layer
+  const shaderTrackRows = useMemo<ShaderTrackRow[]>(() => {
+    if (!selectedLayer?.effects) return [];
+    const rows: ShaderTrackRow[] = [];
+    for (const fx of selectedLayer.effects) {
+      if (!fx.keyframes) continue;
+      const meta = SHADER_EFFECT_CATALOG[fx.type];
+      for (const spec of meta.params) {
+        const track = fx.keyframes[spec.key];
+        if (!track || track.length === 0) continue;
+        rows.push({
+          rowKey: `${fx.id}:${spec.key}`,
+          effectId: fx.id,
+          paramKey: spec.key,
+          shortLabel: `${meta.label.split(' ')[0]} · ${spec.label}`,
+          fullLabel: `${meta.label} · ${spec.label}`,
+          keyframes: sortKeyframes(track),
+        });
+      }
+    }
+    return rows;
+  }, [selectedLayer]);
+
   if (!activeProject) return null;
 
   const clientXToFrame = (clientX: number): number => {
@@ -135,15 +187,30 @@ export const TimelineBar: React.FC = () => {
   const progressPct =
     durationFrames > 1 ? (currentFrame / (durationFrames - 1)) * 100 : 0;
 
-  // Find currently selected keyframe object if valid
+  const hasBeatHere = beatMarkers.includes(currentFrame);
+
+  // Find currently selected keyframe object (transform or shader effect)
   const activeSelectedKfObj: {
-    property: AnimatableProperty;
+    property: string;
+    effectId?: string;
     kf: Keyframe;
   } | null = (() => {
     if (!selectedLayer || !selectedKeyframe || selectedKeyframe.layerId !== selectedLayer.id) {
       return null;
     }
-    const track = selectedLayer.keyframes?.[selectedKeyframe.property] ?? [];
+    if (selectedKeyframe.effectId) {
+      const fx = selectedLayer.effects?.find((e) => e.id === selectedKeyframe.effectId);
+      const track = fx?.keyframes?.[selectedKeyframe.property] ?? [];
+      const kf = track.find((k) => k.id === selectedKeyframe.keyframeId);
+      if (!kf) return null;
+      return {
+        property: selectedKeyframe.property,
+        effectId: selectedKeyframe.effectId,
+        kf,
+      };
+    }
+    const track =
+      selectedLayer.keyframes?.[selectedKeyframe.property as AnimatableProperty] ?? [];
     const kf = track.find((k) => k.id === selectedKeyframe.keyframeId);
     if (!kf) return null;
     return { property: selectedKeyframe.property, kf };
@@ -155,7 +222,20 @@ export const TimelineBar: React.FC = () => {
       openGraphEditor(selectedKeyframe);
       return;
     }
-    // Automatically pick the first animated track on the selected layer
+    for (const row of shaderTrackRows) {
+      if (row.keyframes.length >= 1) {
+        const target =
+          [...row.keyframes].reverse().find((k) => k.frame <= currentFrame) ??
+          row.keyframes[0];
+        openGraphEditor({
+          layerId: selectedLayer.id,
+          effectId: row.effectId,
+          property: row.paramKey,
+          keyframeId: target.id,
+        });
+        return;
+      }
+    }
     for (const prop of orderedProps) {
       const track = sortKeyframes(selectedLayer.keyframes?.[prop] ?? []);
       if (track.length >= 1) {
@@ -173,14 +253,15 @@ export const TimelineBar: React.FC = () => {
   };
 
   const handleCopyKeyframe = () => {
-    if (!activeSelectedKfObj) return;
+    if (!activeSelectedKfObj || activeSelectedKfObj.effectId) return;
+    const prop = activeSelectedKfObj.property as AnimatableProperty;
     setCopiedKeyframe({
-      property: activeSelectedKfObj.property,
+      property: prop,
       value: activeSelectedKfObj.kf.value,
       easing: structuredClone(activeSelectedKfObj.kf.easing ?? DEFAULT_EASING_CURVE),
     });
     setNotice(
-      `Copied ${PROPERTY_META[activeSelectedKfObj.property].short} keyframe (F ${activeSelectedKfObj.kf.frame}).`
+      `Copied ${PROPERTY_META[prop].short} keyframe (F ${activeSelectedKfObj.kf.frame}).`
     );
   };
 
@@ -201,10 +282,29 @@ export const TimelineBar: React.FC = () => {
 
   const handleQuickAddKeyframe = () => {
     if (!selectedLayer) return;
-    const prop: AnimatableProperty = activeSelectedKfObj?.property ?? orderedProps[0] ?? 'y';
+    const prop: AnimatableProperty =
+      activeSelectedKfObj && !activeSelectedKfObj.effectId
+        ? (activeSelectedKfObj.property as AnimatableProperty)
+        : orderedProps[0] ?? 'y';
     const evalLayer = evaluateLayerAtFrame(selectedLayer, currentFrame, fps);
     const val = prop === 'opacity' ? evalLayer.opacity : evalLayer.transform[prop];
     setKeyframe(selectedLayer.id, prop, currentFrame, val, DEFAULT_EASING_CURVE, true);
+  };
+
+  const handleAudioFileSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const decoded = await decodeLocalAudioFile(file);
+      setAudioTrack(decoded);
+    } catch (err) {
+      setNotice(
+        err instanceof Error
+          ? err.message
+          : 'Could not decode audio file. Try an .mp3, .wav, or .ogg file.'
+      );
+    }
   };
 
   // Pinch-to-zoom handler on the multi-track area
@@ -233,6 +333,10 @@ export const TimelineBar: React.FC = () => {
   };
 
   const rulerTickCount = Math.min(24, Math.max(8, Math.round(12 * timelineZoom)));
+  const projectDurationSec = durationFrames / Math.max(1, fps);
+  const audioWidthPct = audioTrack
+    ? Math.max(6, Math.min(100, (audioTrack.durationSec / Math.max(0.1, projectDurationSec)) * 100))
+    : 100;
 
   return (
     <footer
@@ -240,9 +344,19 @@ export const TimelineBar: React.FC = () => {
       aria-label="Animation timeline"
       data-testid="timeline-bar"
     >
-      {/* Top Transport & Keyframe Controls Row */}
+      {/* Hidden local audio picker (.mp3 / .wav / .ogg) */}
+      <input
+        ref={audioInputRef}
+        type="file"
+        accept="audio/*,.mp3,.wav,.ogg"
+        onChange={handleAudioFileSelected}
+        data-testid="audio-file-input"
+        className="hidden"
+      />
+
+      {/* Top Transport, Audio Beat-Sync & Keyframe Controls Row */}
       <div className="flex items-center justify-between gap-2 px-2.5 sm:px-4 py-1.5 border-b border-[#2A3654]/80 overflow-x-auto">
-        {/* Playback & Onion Skin Controls */}
+        {/* Playback, Onion Skin & Beat-Sync Controls */}
         <div className="flex items-center gap-1 shrink-0">
           <button
             type="button"
@@ -298,6 +412,61 @@ export const TimelineBar: React.FC = () => {
 
           <div className="w-px h-5 bg-[#2A3654] mx-0.5 hidden sm:block" />
 
+          {/* Import Local Audio Track */}
+          <button
+            type="button"
+            onClick={() => audioInputRef.current?.click()}
+            aria-label="Import local audio file"
+            title={audioTrack ? `Replace audio (${audioTrack.name})` : 'Import .mp3 / .wav / .ogg audio'}
+            className={`min-h-[34px] px-2 rounded-lg border text-xs font-medium inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
+              audioTrack
+                ? 'bg-[#8B5CF6]/20 border-[#8B5CF6]/70 text-[#C4B5FD]'
+                : 'bg-[#1C253B] border-[#2A3654] text-[#94A3B8] hover:text-[#F8FAFC] hover:border-[#8B5CF6]'
+            }`}
+          >
+            <Music className="w-3.5 h-3.5" />
+            <span className="hidden lg:inline">{audioTrack ? 'Audio' : '+ Audio'}</span>
+          </button>
+
+          {/* Mark Beat (M) Button */}
+          <button
+            type="button"
+            onClick={() => toggleBeatMarkerAtFrame(currentFrame)}
+            aria-label="Mark beat at current frame"
+            aria-pressed={hasBeatHere}
+            title="Drop / remove Starlight Amber beat marker (M)"
+            className={`min-h-[34px] px-2 rounded-lg border text-xs font-medium inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
+              hasBeatHere
+                ? 'bg-[#FBBF24]/25 border-[#FBBF24] text-[#FBBF24]'
+                : 'bg-[#1C253B] border-[#2A3654] text-[#FBBF24] hover:border-[#FBBF24]'
+            }`}
+          >
+            <Diamond className={`w-3 h-3 ${hasBeatHere ? 'fill-[#FBBF24]' : ''}`} />
+            <span className="hidden md:inline">Mark Beat</span>
+            {beatMarkers.length > 0 && (
+              <span className="font-mono text-[10px] px-1 rounded bg-[#0B0F19]/60 text-[#FBBF24]">
+                {beatMarkers.length}
+              </span>
+            )}
+          </button>
+
+          {/* Magnetic Snap to Beats Toggle */}
+          <button
+            type="button"
+            onClick={toggleMagneticSnap}
+            aria-label={magneticSnap ? 'Disable magnetic beat snap' : 'Enable magnetic beat snap'}
+            aria-pressed={magneticSnap}
+            title="Magnetic Snap keyframes to beat markers (±3 frames)"
+            className={`min-h-[34px] min-w-[32px] px-2 rounded-lg border text-xs font-medium inline-flex items-center gap-1 transition-colors whitespace-nowrap ${
+              magneticSnap
+                ? 'bg-[#34D399]/18 border-[#34D399] text-[#34D399]'
+                : 'bg-[#1C253B] border-[#2A3654] text-[#94A3B8] hover:text-[#F8FAFC]'
+            }`}
+          >
+            <Magnet className="w-3.5 h-3.5" />
+            <span className="hidden xl:inline">Snap</span>
+          </button>
+
           {/* Onion Skinning Toggle */}
           <button
             type="button"
@@ -312,7 +481,7 @@ export const TimelineBar: React.FC = () => {
             }`}
           >
             <Eye className="w-3.5 h-3.5" />
-            <span className="hidden md:inline">Onion Skin</span>
+            <span className="hidden xl:inline">Onion</span>
           </button>
 
           {/* Auto-Key Toggle */}
@@ -321,7 +490,7 @@ export const TimelineBar: React.FC = () => {
             onClick={toggleAutoKeyframe}
             aria-label={autoKeyframe ? 'Disable auto keyframe' : 'Enable auto keyframe'}
             aria-pressed={autoKeyframe}
-            title="Auto-Key transforms at current frame"
+            title="Auto-Key transforms & shaders at current frame"
             className={`min-h-[34px] px-2 rounded-lg border text-xs font-medium inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
               autoKeyframe
                 ? 'bg-[#FBBF24]/18 border-[#FBBF24] text-[#FBBF24]'
@@ -329,7 +498,7 @@ export const TimelineBar: React.FC = () => {
             }`}
           >
             <CircleDot className="w-3.5 h-3.5" />
-            <span className="hidden lg:inline">Auto-Key</span>
+            <span className="hidden 2xl:inline">Auto-Key</span>
           </button>
         </div>
 
@@ -381,24 +550,35 @@ export const TimelineBar: React.FC = () => {
           {/* Copy / Paste / Delete selected keyframe */}
           {activeSelectedKfObj && (
             <>
-              <button
-                type="button"
-                onClick={handleCopyKeyframe}
-                aria-label="Copy selected keyframe"
-                title="Copy keyframe"
-                className="min-h-[34px] min-w-[32px] flex items-center justify-center rounded-lg bg-[#1C253B] border border-[#2A3654] text-[#F8FAFC] hover:border-[#8B5CF6]"
-              >
-                <Copy className="w-3.5 h-3.5" />
-              </button>
+              {!activeSelectedKfObj.effectId && (
+                <button
+                  type="button"
+                  onClick={handleCopyKeyframe}
+                  aria-label="Copy selected keyframe"
+                  title="Copy keyframe"
+                  className="min-h-[34px] min-w-[32px] flex items-center justify-center rounded-lg bg-[#1C253B] border border-[#2A3654] text-[#F8FAFC] hover:border-[#8B5CF6]"
+                >
+                  <Copy className="w-3.5 h-3.5" />
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => {
                   if (selectedLayer && selectedKeyframe) {
-                    deleteKeyframe(
-                      selectedLayer.id,
-                      selectedKeyframe.property,
-                      selectedKeyframe.keyframeId
-                    );
+                    if (selectedKeyframe.effectId) {
+                      deleteShaderEffectKeyframe(
+                        selectedLayer.id,
+                        selectedKeyframe.effectId,
+                        selectedKeyframe.property,
+                        selectedKeyframe.keyframeId
+                      );
+                    } else {
+                      deleteKeyframe(
+                        selectedLayer.id,
+                        selectedKeyframe.property as AnimatableProperty,
+                        selectedKeyframe.keyframeId
+                      );
+                    }
                   }
                 }}
                 aria-label="Delete selected keyframe"
@@ -466,7 +646,7 @@ export const TimelineBar: React.FC = () => {
         </div>
       </div>
 
-      {/* Multi-Track Keyframe Body */}
+      {/* Multi-Track Keyframe + Audio Waveform Body */}
       <div
         className="flex min-h-0"
         onPointerDown={handleTrackContainerPointerDown}
@@ -474,8 +654,8 @@ export const TimelineBar: React.FC = () => {
         onPointerUp={handleTrackContainerPointerUp}
         onPointerCancel={handleTrackContainerPointerUp}
       >
-        {/* Left Sticky Property Header Column */}
-        <div className="w-28 sm:w-36 shrink-0 bg-[#131A2A] border-r border-[#2A3654] flex flex-col">
+        {/* Left Sticky Property & Audio Header Column */}
+        <div className="w-32 sm:w-40 shrink-0 bg-[#131A2A] border-r border-[#2A3654] flex flex-col">
           {/* Ruler Header Cell */}
           <div className="h-7 px-2.5 flex items-center justify-between border-b border-[#2A3654] bg-[#1C253B]/55">
             <span className="text-[11px] font-semibold text-[#F8FAFC] truncate">
@@ -483,7 +663,52 @@ export const TimelineBar: React.FC = () => {
             </span>
           </div>
 
-          {/* Property Track Labels */}
+          {/* Audio Track Header Cell (when local audio is loaded) */}
+          {audioTrack && (
+            <div
+              className="h-9 px-2 flex items-center justify-between gap-1 border-b border-[#2A3654] bg-[#1C253B]/35"
+              data-testid="audio-track-header"
+            >
+              <div className="flex items-center gap-1.5 min-w-0">
+                <Music className="w-3 h-3 text-[#8B5CF6] shrink-0" />
+                <span
+                  className="text-[11px] font-medium text-[#F8FAFC] truncate"
+                  title={`${audioTrack.name} (${audioTrack.durationSec.toFixed(1)}s)`}
+                >
+                  {audioTrack.name}
+                </span>
+              </div>
+              <div className="flex items-center gap-0.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => updateAudioTrack({ muted: !audioTrack.muted })}
+                  aria-label={audioTrack.muted ? 'Unmute audio' : 'Mute audio'}
+                  className={`h-6 w-6 flex items-center justify-center rounded transition-colors ${
+                    audioTrack.muted
+                      ? 'text-[#FB7185] bg-[#FB7185]/15'
+                      : 'text-[#94A3B8] hover:text-[#F8FAFC]'
+                  }`}
+                >
+                  {audioTrack.muted ? (
+                    <VolumeX className="w-3 h-3" />
+                  ) : (
+                    <Volume2 className="w-3 h-3" />
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAudioTrack(null)}
+                  aria-label="Remove audio track"
+                  title="Remove audio track"
+                  className="h-6 w-6 flex items-center justify-center rounded text-[#94A3B8] hover:text-[#FB7185]"
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Property + Keyframed Shader Track Labels */}
           {timelineExpanded && (
             <div
               ref={leftTracksScrollRef}
@@ -495,48 +720,93 @@ export const TimelineBar: React.FC = () => {
               className="max-h-[112px] sm:max-h-[132px] overflow-y-auto divide-y divide-[#2A3654]/40"
             >
               {selectedLayer ? (
-                orderedProps.map((prop) => {
-                  const track = selectedLayer.keyframes?.[prop] ?? [];
-                  const hasKeyHere = track.some((k) => k.frame === currentFrame);
-                  const hasAny = track.length > 0;
-                  return (
-                    <div
-                      key={prop}
-                      className="h-7 px-2 flex items-center justify-between gap-1 bg-[#131A2A] hover:bg-[#1C253B]/60"
-                    >
-                      <span
-                        className={`text-[11px] truncate ${
-                          hasAny ? 'text-[#F8FAFC] font-medium' : 'text-[#94A3B8]'
-                        }`}
+                <>
+                  {/* Animated Shader Parameter Rows */}
+                  {shaderTrackRows.map((row) => {
+                    const hasKeyHere = row.keyframes.some((k) => k.frame === currentFrame);
+                    return (
+                      <div
+                        key={row.rowKey}
+                        className="h-7 px-2 flex items-center justify-between gap-1 bg-[#131A2A] hover:bg-[#1C253B]/60"
                       >
-                        {PROPERTY_META[prop].short}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          toggleKeyframeAtFrame(selectedLayer.id, prop, currentFrame)
-                        }
-                        aria-label={`${hasKeyHere ? 'Remove' : 'Add'} ${PROPERTY_META[prop].label} keyframe at frame ${currentFrame}`}
-                        title={
-                          hasKeyHere
-                            ? `Remove ${PROPERTY_META[prop].label} keyframe`
-                            : `Add ${PROPERTY_META[prop].label} keyframe`
-                        }
-                        className={`h-5 w-5 flex items-center justify-center rounded transition-colors ${
-                          hasKeyHere
-                            ? 'text-[#FBBF24]'
-                            : hasAny
-                            ? 'text-[#FBBF24]/55 hover:text-[#FBBF24]'
-                            : 'text-[#94A3B8]/50 hover:text-[#FBBF24]'
-                        }`}
+                        <div className="flex items-center gap-1 min-w-0">
+                          <Sparkles className="w-2.5 h-2.5 text-[#34D399] shrink-0" />
+                          <span
+                            className="text-[11px] font-medium text-[#34D399] truncate"
+                            title={row.fullLabel}
+                          >
+                            {row.shortLabel}
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            toggleShaderEffectKeyframe(
+                              selectedLayer.id,
+                              row.effectId,
+                              row.paramKey,
+                              currentFrame
+                            )
+                          }
+                          aria-label={`${hasKeyHere ? 'Remove' : 'Add'} ${row.fullLabel} keyframe at frame ${currentFrame}`}
+                          className={`h-5 w-5 flex items-center justify-center rounded transition-colors shrink-0 ${
+                            hasKeyHere
+                              ? 'text-[#FBBF24]'
+                              : 'text-[#FBBF24]/55 hover:text-[#FBBF24]'
+                          }`}
+                        >
+                          <Diamond
+                            className={`w-3 h-3 ${hasKeyHere ? 'fill-[#FBBF24]' : ''}`}
+                          />
+                        </button>
+                      </div>
+                    );
+                  })}
+
+                  {/* Transform Property Rows */}
+                  {orderedProps.map((prop) => {
+                    const track = selectedLayer.keyframes?.[prop] ?? [];
+                    const hasKeyHere = track.some((k) => k.frame === currentFrame);
+                    const hasAny = track.length > 0;
+                    return (
+                      <div
+                        key={prop}
+                        className="h-7 px-2 flex items-center justify-between gap-1 bg-[#131A2A] hover:bg-[#1C253B]/60"
                       >
-                        <Diamond
-                          className={`w-3 h-3 ${hasKeyHere ? 'fill-[#FBBF24]' : ''}`}
-                        />
-                      </button>
-                    </div>
-                  );
-                })
+                        <span
+                          className={`text-[11px] truncate ${
+                            hasAny ? 'text-[#F8FAFC] font-medium' : 'text-[#94A3B8]'
+                          }`}
+                        >
+                          {PROPERTY_META[prop].short}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            toggleKeyframeAtFrame(selectedLayer.id, prop, currentFrame)
+                          }
+                          aria-label={`${hasKeyHere ? 'Remove' : 'Add'} ${PROPERTY_META[prop].label} keyframe at frame ${currentFrame}`}
+                          title={
+                            hasKeyHere
+                              ? `Remove ${PROPERTY_META[prop].label} keyframe`
+                              : `Add ${PROPERTY_META[prop].label} keyframe`
+                          }
+                          className={`h-5 w-5 flex items-center justify-center rounded transition-colors shrink-0 ${
+                            hasKeyHere
+                              ? 'text-[#FBBF24]'
+                              : hasAny
+                              ? 'text-[#FBBF24]/55 hover:text-[#FBBF24]'
+                              : 'text-[#94A3B8]/50 hover:text-[#FBBF24]'
+                          }`}
+                        >
+                          <Diamond
+                            className={`w-3 h-3 ${hasKeyHere ? 'fill-[#FBBF24]' : ''}`}
+                          />
+                        </button>
+                      </div>
+                    );
+                  })}
+                </>
               ) : (
                 <div className="h-14 px-2.5 flex items-center text-[11px] text-[#94A3B8]">
                   Select a layer to animate tracks
@@ -546,14 +816,31 @@ export const TimelineBar: React.FC = () => {
           )}
         </div>
 
-        {/* Right Scrollable Zoomed Ruler + Keyframe Lanes */}
+        {/* Right Scrollable Zoomed Ruler, Audio Waveform & Keyframe Lanes */}
         <div className="flex-1 min-w-0 overflow-x-auto bg-[#0B0F19]">
           <div
             ref={tracksInnerRef}
             style={{ width: `${timelineZoom * 100}%` }}
             className="relative min-w-full flex flex-col"
           >
-            {/* Interactive Frame Ruler */}
+            {/* Beat-Sync Vertical Guide Lines across Audio & Keyframe Lanes */}
+            {beatMarkers.length > 0 && (
+              <div className="pointer-events-none absolute inset-0 z-0">
+                {beatMarkers.map((bf) => {
+                  const leftPct =
+                    durationFrames > 1 ? (bf / (durationFrames - 1)) * 100 : 0;
+                  return (
+                    <div
+                      key={`guide-${bf}`}
+                      style={{ left: `${leftPct}%` }}
+                      className="absolute top-7 bottom-0 w-px bg-[#FBBF24]/15"
+                    />
+                  );
+                })}
+              </div>
+            )}
+
+            {/* Interactive Frame Ruler with Starlight Amber Beat Marker Diamonds */}
             <div
               role="slider"
               tabIndex={0}
@@ -593,31 +880,93 @@ export const TimelineBar: React.FC = () => {
                 ))}
               </div>
 
-              {/* Compact Summary Diamonds when collapsed */}
-              {!timelineExpanded &&
-                selectedLayer &&
-                (() => {
-                  const uniqueFrames = new Set<number>();
-                  for (const track of Object.values(selectedLayer.keyframes ?? {})) {
-                    for (const kf of track ?? []) uniqueFrames.add(kf.frame);
-                  }
-                  return Array.from(uniqueFrames).map((f) => {
-                    const leftPct =
-                      durationFrames > 1 ? (f / (durationFrames - 1)) * 100 : 0;
-                    return (
-                      <div
-                        key={f}
-                        style={{ left: `${leftPct}%` }}
-                        className="pointer-events-none absolute bottom-1 -translate-x-1/2"
-                      >
-                        <div className="w-2 h-2 rotate-45 bg-[#FBBF24]" />
-                      </div>
-                    );
-                  });
-                })()}
+              {/* Beat Marker Diamonds on Ruler (#FBBF24 Starlight Amber) */}
+              {beatMarkers.map((bf) => {
+                const leftPct =
+                  durationFrames > 1 ? (bf / (durationFrames - 1)) * 100 : 0;
+                return (
+                  <button
+                    key={`beat-${bf}`}
+                    type="button"
+                    data-testid={`beat-marker-${bf}`}
+                    onPointerDown={(e) => e.stopPropagation()}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      if (e.altKey) {
+                        toggleBeatMarkerAtFrame(bf);
+                      } else {
+                        setCurrentFrame(bf, durationFrames);
+                      }
+                    }}
+                    onDoubleClick={(e) => {
+                      e.stopPropagation();
+                      toggleBeatMarkerAtFrame(bf);
+                    }}
+                    title={`Beat Marker @ F ${bf} (Click to jump · Double-click to remove)`}
+                    aria-label={`Beat marker at frame ${bf}`}
+                    style={{ left: `${leftPct}%` }}
+                    className="absolute bottom-0.5 -translate-x-1/2 w-3.5 h-3.5 flex items-center justify-center z-10 group"
+                  >
+                    <span className="block w-2 h-2 rotate-45 bg-[#FBBF24] border border-[#0B0F19] group-hover:scale-125 transition-transform" />
+                  </button>
+                );
+              })}
             </div>
 
-            {/* Multi-Track Keyframe Lanes */}
+            {/* Live Audio Waveform Lane */}
+            {audioTrack && (
+              <div
+                data-testid="audio-waveform-lane"
+                onPointerDown={(e) => {
+                  if (pinchPointersRef.current.size >= 2) return;
+                  setCurrentFrame(clientXToFrame(e.clientX), durationFrames);
+                }}
+                className="relative h-9 border-b border-[#2A3654] bg-[#0B0F19]/90 overflow-hidden cursor-pointer"
+              >
+                <div
+                  style={{ width: `${audioWidthPct}%` }}
+                  className={`h-full relative bg-[#8B5CF6]/12 border-r border-[#8B5CF6]/50 ${
+                    audioTrack.muted ? 'opacity-35' : 'opacity-100'
+                  }`}
+                >
+                  <svg
+                    viewBox="0 0 1000 36"
+                    preserveAspectRatio="none"
+                    className="w-full h-full block"
+                    aria-label={`Audio waveform for ${audioTrack.name}`}
+                  >
+                    <line
+                      x1="0"
+                      y1="18"
+                      x2="1000"
+                      y2="18"
+                      stroke="#2A3654"
+                      strokeWidth="1"
+                    />
+                    {audioTrack.peaks.map((peak, idx) => {
+                      const count = Math.max(1, audioTrack.peaks.length);
+                      const x = (idx / count) * 1000;
+                      const barW = Math.max(1.8, (1000 / count) * 0.72);
+                      const halfH = Math.max(1.5, peak * 15);
+                      return (
+                        <rect
+                          key={idx}
+                          x={x}
+                          y={18 - halfH}
+                          width={barW}
+                          height={halfH * 2}
+                          rx="0.8"
+                          fill={peak > 0.78 ? '#FBBF24' : '#8B5CF6'}
+                          fillOpacity={peak > 0.78 ? '0.9' : '0.72'}
+                        />
+                      );
+                    })}
+                  </svg>
+                </div>
+              </div>
+            )}
+
+            {/* Multi-Track Shader + Transform Keyframe Lanes */}
             {timelineExpanded && (
               <div
                 ref={rightTracksScrollRef}
@@ -626,33 +975,29 @@ export const TimelineBar: React.FC = () => {
                     leftTracksScrollRef.current.scrollTop = e.currentTarget.scrollTop;
                   }
                 }}
-                className="max-h-[112px] sm:max-h-[132px] overflow-y-auto divide-y divide-[#2A3654]/35"
+                className="max-h-[112px] sm:max-h-[132px] overflow-y-auto divide-y divide-[#2A3654]/35 relative z-[1]"
               >
                 {selectedLayer ? (
-                  orderedProps.map((prop) => {
-                    const sorted = sortKeyframes(selectedLayer.keyframes?.[prop] ?? []);
-
-                    return (
+                  <>
+                    {/* Shader Parameter Keyframe Lanes */}
+                    {shaderTrackRows.map((row) => (
                       <div
-                        key={prop}
-                        className="relative h-7 bg-[#0B0F19]/85 hover:bg-[#131A2A]/50 transition-colors"
+                        key={row.rowKey}
+                        data-testid={`shader-track-${row.paramKey}`}
+                        className="relative h-7 bg-[#0B0F19]/80 hover:bg-[#131A2A]/50 transition-colors"
                       >
-                        {/* Clickable Easing Spans between adjacent keyframes */}
-                        {sorted.map((kf, i) => {
-                          const next = sorted[i + 1];
+                        {row.keyframes.map((kf, i) => {
+                          const next = row.keyframes[i + 1];
                           if (!next) return null;
                           const leftPct =
                             durationFrames > 1 ? (kf.frame / (durationFrames - 1)) * 100 : 0;
                           const rightPct =
                             durationFrames > 1 ? (next.frame / (durationFrames - 1)) * 100 : 0;
                           const widthPct = Math.max(0.5, rightPct - leftPct);
-                          const isWave =
-                            kf.easing &&
-                            kf.easing.kind !== 'linear' &&
-                            kf.easing.kind !== 'cubicBezier';
                           const isSelectedSpan =
                             selectedKeyframe?.layerId === selectedLayer.id &&
-                            selectedKeyframe?.property === prop &&
+                            selectedKeyframe?.effectId === row.effectId &&
+                            selectedKeyframe?.property === row.paramKey &&
                             selectedKeyframe?.keyframeId === kf.id;
 
                           return (
@@ -663,55 +1008,52 @@ export const TimelineBar: React.FC = () => {
                                 e.stopPropagation();
                                 openGraphEditor({
                                   layerId: selectedLayer.id,
-                                  property: prop,
+                                  effectId: row.effectId,
+                                  property: row.paramKey,
                                   keyframeId: kf.id,
                                 });
                               }}
-                              title={`Edit ${kf.easing?.kind ?? 'easing'} curve (F ${kf.frame} → F ${next.frame})`}
-                              aria-label={`Edit easing curve for ${PROPERTY_META[prop].label} between frame ${kf.frame} and ${next.frame}`}
-                              style={{
-                                left: `${leftPct}%`,
-                                width: `${widthPct}%`,
-                              }}
+                              title={`Edit ${row.fullLabel} curve (F ${kf.frame} → F ${next.frame})`}
+                              style={{ left: `${leftPct}%`, width: `${widthPct}%` }}
                               className={`absolute top-1/2 -translate-y-1/2 h-2 rounded-full transition-colors ${
                                 isSelectedSpan
-                                  ? 'bg-[#8B5CF6]/70 ring-1 ring-[#F8FAFC]/50'
-                                  : isWave
-                                  ? 'bg-[#FBBF24]/30 hover:bg-[#FBBF24]/55'
-                                  : 'bg-[#8B5CF6]/30 hover:bg-[#8B5CF6]/55'
+                                  ? 'bg-[#34D399]/75 ring-1 ring-[#F8FAFC]/50'
+                                  : 'bg-[#34D399]/35 hover:bg-[#34D399]/60'
                               }`}
                             />
                           );
                         })}
 
-                        {/* Draggable Starlight Amber (#FBBF24) Diamond Keyframe Markers */}
-                        {sorted.map((kf) => {
+                        {row.keyframes.map((kf) => {
                           const leftPct =
                             durationFrames > 1 ? (kf.frame / (durationFrames - 1)) * 100 : 0;
                           const isSelected =
                             selectedKeyframe?.layerId === selectedLayer.id &&
-                            selectedKeyframe?.property === prop &&
+                            selectedKeyframe?.effectId === row.effectId &&
+                            selectedKeyframe?.property === row.paramKey &&
                             selectedKeyframe?.keyframeId === kf.id;
 
                           return (
                             <button
                               key={kf.id}
                               type="button"
-                              aria-label={`${PROPERTY_META[prop].label} keyframe at frame ${kf.frame}`}
-                              title={`${PROPERTY_META[prop].label}: ${kf.value} @ F ${kf.frame} (Drag to retime · Double-click for Graph)`}
+                              aria-label={`${row.fullLabel} keyframe at frame ${kf.frame}`}
+                              title={`${row.fullLabel}: ${kf.value} @ F ${kf.frame} (Drag to retime · Double-click for Graph)`}
                               style={{ left: `${leftPct}%` }}
                               onPointerDown={(e) => {
                                 e.stopPropagation();
                                 e.currentTarget.setPointerCapture(e.pointerId);
                                 setSelectedKeyframe({
                                   layerId: selectedLayer.id,
-                                  property: prop,
+                                  effectId: row.effectId,
+                                  property: row.paramKey,
                                   keyframeId: kf.id,
                                 });
                                 setCurrentFrame(kf.frame, durationFrames);
                                 draggingKfRef.current = {
                                   layerId: selectedLayer.id,
-                                  property: prop,
+                                  effectId: row.effectId,
+                                  property: row.paramKey,
                                   keyframeId: kf.id,
                                   startX: e.clientX,
                                   moved: false,
@@ -719,15 +1061,16 @@ export const TimelineBar: React.FC = () => {
                               }}
                               onPointerMove={(e) => {
                                 const drag = draggingKfRef.current;
-                                if (!drag || drag.keyframeId !== kf.id) return;
+                                if (!drag || drag.keyframeId !== kf.id || !drag.effectId) return;
                                 if (!drag.moved && Math.abs(e.clientX - drag.startX) > 4) {
                                   drag.moved = true;
-                                  pushHistorySnapshot('Retime Keyframe');
+                                  pushHistorySnapshot('Retime Shader Keyframe');
                                 }
                                 if (drag.moved) {
                                   const nextF = clientXToFrame(e.clientX);
-                                  moveKeyframeFrame(
+                                  moveShaderEffectKeyframe(
                                     drag.layerId,
+                                    drag.effectId,
                                     drag.property,
                                     drag.keyframeId,
                                     nextF,
@@ -743,7 +1086,8 @@ export const TimelineBar: React.FC = () => {
                                 e.stopPropagation();
                                 openGraphEditor({
                                   layerId: selectedLayer.id,
-                                  property: prop,
+                                  effectId: row.effectId,
+                                  property: row.paramKey,
                                   keyframeId: kf.id,
                                 });
                               }}
@@ -760,8 +1104,145 @@ export const TimelineBar: React.FC = () => {
                           );
                         })}
                       </div>
-                    );
-                  })
+                    ))}
+
+                    {/* Transform Property Keyframe Lanes */}
+                    {orderedProps.map((prop) => {
+                      const sorted = sortKeyframes(selectedLayer.keyframes?.[prop] ?? []);
+
+                      return (
+                        <div
+                          key={prop}
+                          className="relative h-7 bg-[#0B0F19]/75 hover:bg-[#131A2A]/50 transition-colors"
+                        >
+                          {/* Clickable Easing Spans between adjacent keyframes */}
+                          {sorted.map((kf, i) => {
+                            const next = sorted[i + 1];
+                            if (!next) return null;
+                            const leftPct =
+                              durationFrames > 1 ? (kf.frame / (durationFrames - 1)) * 100 : 0;
+                            const rightPct =
+                              durationFrames > 1 ? (next.frame / (durationFrames - 1)) * 100 : 0;
+                            const widthPct = Math.max(0.5, rightPct - leftPct);
+                            const isWave =
+                              kf.easing &&
+                              kf.easing.kind !== 'linear' &&
+                              kf.easing.kind !== 'cubicBezier';
+                            const isSelectedSpan =
+                              selectedKeyframe?.layerId === selectedLayer.id &&
+                              !selectedKeyframe?.effectId &&
+                              selectedKeyframe?.property === prop &&
+                              selectedKeyframe?.keyframeId === kf.id;
+
+                            return (
+                              <button
+                                key={`span-${kf.id}`}
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  openGraphEditor({
+                                    layerId: selectedLayer.id,
+                                    property: prop,
+                                    keyframeId: kf.id,
+                                  });
+                                }}
+                                title={`Edit ${kf.easing?.kind ?? 'easing'} curve (F ${kf.frame} → F ${next.frame})`}
+                                aria-label={`Edit easing curve for ${PROPERTY_META[prop].label} between frame ${kf.frame} and ${next.frame}`}
+                                style={{
+                                  left: `${leftPct}%`,
+                                  width: `${widthPct}%`,
+                                }}
+                                className={`absolute top-1/2 -translate-y-1/2 h-2 rounded-full transition-colors ${
+                                  isSelectedSpan
+                                    ? 'bg-[#8B5CF6]/70 ring-1 ring-[#F8FAFC]/50'
+                                    : isWave
+                                    ? 'bg-[#FBBF24]/30 hover:bg-[#FBBF24]/55'
+                                    : 'bg-[#8B5CF6]/30 hover:bg-[#8B5CF6]/55'
+                                }`}
+                              />
+                            );
+                          })}
+
+                          {/* Draggable Starlight Amber (#FBBF24) Diamond Keyframe Markers */}
+                          {sorted.map((kf) => {
+                            const leftPct =
+                              durationFrames > 1 ? (kf.frame / (durationFrames - 1)) * 100 : 0;
+                            const isSelected =
+                              selectedKeyframe?.layerId === selectedLayer.id &&
+                              !selectedKeyframe?.effectId &&
+                              selectedKeyframe?.property === prop &&
+                              selectedKeyframe?.keyframeId === kf.id;
+
+                            return (
+                              <button
+                                key={kf.id}
+                                type="button"
+                                aria-label={`${PROPERTY_META[prop].label} keyframe at frame ${kf.frame}`}
+                                title={`${PROPERTY_META[prop].label}: ${kf.value} @ F ${kf.frame} (Drag to retime · Double-click for Graph)`}
+                                style={{ left: `${leftPct}%` }}
+                                onPointerDown={(e) => {
+                                  e.stopPropagation();
+                                  e.currentTarget.setPointerCapture(e.pointerId);
+                                  setSelectedKeyframe({
+                                    layerId: selectedLayer.id,
+                                    property: prop,
+                                    keyframeId: kf.id,
+                                  });
+                                  setCurrentFrame(kf.frame, durationFrames);
+                                  draggingKfRef.current = {
+                                    layerId: selectedLayer.id,
+                                    property: prop,
+                                    keyframeId: kf.id,
+                                    startX: e.clientX,
+                                    moved: false,
+                                  };
+                                }}
+                                onPointerMove={(e) => {
+                                  const drag = draggingKfRef.current;
+                                  if (!drag || drag.keyframeId !== kf.id || drag.effectId) return;
+                                  if (!drag.moved && Math.abs(e.clientX - drag.startX) > 4) {
+                                    drag.moved = true;
+                                    pushHistorySnapshot('Retime Keyframe');
+                                  }
+                                  if (drag.moved) {
+                                    const nextF = clientXToFrame(e.clientX);
+                                    moveKeyframeFrame(
+                                      drag.layerId,
+                                      drag.property as AnimatableProperty,
+                                      drag.keyframeId,
+                                      nextF,
+                                      false
+                                    );
+                                    setCurrentFrame(nextF, durationFrames);
+                                  }
+                                }}
+                                onPointerUp={() => {
+                                  draggingKfRef.current = null;
+                                }}
+                                onDoubleClick={(e) => {
+                                  e.stopPropagation();
+                                  openGraphEditor({
+                                    layerId: selectedLayer.id,
+                                    property: prop,
+                                    keyframeId: kf.id,
+                                  });
+                                }}
+                                className="absolute top-1/2 -translate-x-1/2 -translate-y-1/2 w-5 h-5 flex items-center justify-center cursor-ew-resize touch-none z-10 group"
+                              >
+                                <span
+                                  className={`block w-2.5 h-2.5 rotate-45 transition-transform ${
+                                    isSelected
+                                      ? 'bg-[#FBBF24] ring-2 ring-[#F8FAFC] scale-125'
+                                      : 'bg-[#FBBF24] border border-[#0B0F19] group-hover:scale-115'
+                                  }`}
+                                />
+                              </button>
+                            );
+                          })}
+                        </div>
+                      );
+                    })}
+                  </>
                 ) : (
                   <div className="h-14" />
                 )}

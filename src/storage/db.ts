@@ -157,7 +157,7 @@ export function createDemoProject(): Project {
 
   return {
     id: 'proj_qamar_demo',
-    schemaVersion: 2,
+    schemaVersion: 3,
     name: 'Moonlit Lantern Rig',
     width: 1080,
     height: 1080,
@@ -166,6 +166,7 @@ export function createDemoProject(): Project {
     backgroundColor: '#0B0F19',
     transparentBackground: true,
     rootCompositionId: rootId,
+    beatMarkers: [0, 15, 30, 45, 60, 75, 90, 105],
     thumbnailDataUrl: createDemoThumbnail(),
     compositions: {
       [rootId]: {
@@ -276,6 +277,41 @@ export function createDemoProject(): Project {
                 phase: 0,
               },
             ],
+            effects: [
+              {
+                id: 'fx_crescent_glow',
+                type: 'glow',
+                enabled: true,
+                color: '#FBBF24',
+                params: {
+                  distance: 16,
+                  intensity: 1.5,
+                  threshold: 0.1,
+                },
+                keyframes: {
+                  intensity: [
+                    {
+                      id: 'kf_glow_i0',
+                      frame: 0,
+                      value: 1.15,
+                      easing: { kind: 'cubicBezier', bezier: [0.42, 0, 0.58, 1], frequency: 2, amplitude: 0.5, damping: 0.35 },
+                    },
+                    {
+                      id: 'kf_glow_i60',
+                      frame: 60,
+                      value: 2.35,
+                      easing: { kind: 'cubicBezier', bezier: [0.42, 0, 0.58, 1], frequency: 2, amplitude: 0.5, damping: 0.35 },
+                    },
+                    {
+                      id: 'kf_glow_i119',
+                      frame: 119,
+                      value: 1.15,
+                      easing: { kind: 'cubicBezier', bezier: [0.42, 0, 0.58, 1], frequency: 2, amplitude: 0.5, damping: 0.35 },
+                    },
+                  ],
+                },
+              },
+            ],
           },
           {
             id: 'layer_torso',
@@ -343,6 +379,33 @@ export function createDemoProject(): Project {
                   easing: { kind: 'cubicBezier', bezier: [0.42, 0, 0.58, 1], frequency: 2, amplitude: 0.65, damping: 0.35 },
                 },
               ],
+            },
+          },
+          {
+            id: 'layer_torso_highlight',
+            name: 'Body Rim Highlight',
+            type: 'shape',
+            shapeKind: 'ellipse',
+            fillColor: '#C4B5FD',
+            strokeColor: '#F8FAFC',
+            strokeWidth: 0,
+            visible: true,
+            locked: false,
+            alphaLock: false,
+            clipToBelow: true,
+            blendMode: 'add',
+            opacity: 0.58,
+            parentId: 'layer_torso',
+            width: 170,
+            height: 220,
+            transform: {
+              x: 42,
+              y: 92,
+              scaleX: 1,
+              scaleY: 1,
+              rotation: -14,
+              anchorX: 85,
+              anchorY: 110,
             },
           },
           {
@@ -626,7 +689,7 @@ export function createBlankProject(config: NewProjectConfig): Project {
 
   return {
     id,
-    schemaVersion: 1,
+    schemaVersion: 3,
     name: config.name.trim(),
     width: config.width,
     height: config.height,
@@ -635,6 +698,7 @@ export function createBlankProject(config: NewProjectConfig): Project {
     backgroundColor: config.backgroundColor,
     transparentBackground: config.transparentBackground,
     rootCompositionId: rootId,
+    beatMarkers: [],
     compositions: {
       [rootId]: {
         id: rootId,

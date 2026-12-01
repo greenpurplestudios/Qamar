@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import type {
   AnimatableProperty,
+  AudioTrack,
   Composition,
   EasingCurve,
   HistorySnapshot,
@@ -14,6 +15,8 @@ import type {
   Project,
   ProjectSummary,
   RasterAsset,
+  ShaderEffect,
+  ShaderEffectType,
   ShapeKind,
   TextStyle,
 } from '../types/qamar';
@@ -44,6 +47,11 @@ import {
 } from '../engine/animationEvaluator';
 import { DEFAULT_TEXT_STYLE } from '../engine/textRenderer';
 import { rasterCache } from '../engine/rasterCache';
+import {
+  createDefaultShaderEffect,
+  evaluateShaderEffectAtFrame,
+} from '../engine/shaderFilters';
+import { snapFrameToBeat } from '../engine/audioEngine';
 import { useTimelineStore } from './useTimelineStore';
 
 const MAX_HISTORY = 50;
@@ -212,6 +220,57 @@ interface ProjectStoreState {
   ) => void;
   removeMotionModifier: (layerId: string, modifierId: string) => void;
 
+  // Phase 3 Animatable WebGL Shader Effects
+  addShaderEffect: (layerId: string, type: ShaderEffectType) => void;
+  updateShaderEffect: (
+    layerId: string,
+    effectId: string,
+    patch: Partial<ShaderEffect>,
+    recordHistory?: boolean
+  ) => void;
+  updateShaderEffectParam: (
+    layerId: string,
+    effectId: string,
+    paramKey: string,
+    value: number,
+    recordHistory?: boolean
+  ) => void;
+  removeShaderEffect: (layerId: string, effectId: string) => void;
+  toggleShaderEffectKeyframe: (
+    layerId: string,
+    effectId: string,
+    paramKey: string,
+    frame: number
+  ) => void;
+  deleteShaderEffectKeyframe: (
+    layerId: string,
+    effectId: string,
+    paramKey: string,
+    keyframeId: string
+  ) => void;
+  moveShaderEffectKeyframe: (
+    layerId: string,
+    effectId: string,
+    paramKey: string,
+    keyframeId: string,
+    newFrame: number,
+    recordHistory?: boolean
+  ) => void;
+  updateShaderEffectKeyframeEasing: (
+    layerId: string,
+    effectId: string,
+    paramKey: string,
+    keyframeId: string,
+    curve: EasingCurve,
+    recordHistory?: boolean
+  ) => void;
+
+  // Phase 3 Audio Track & Beat-Sync Markers
+  setAudioTrack: (track: AudioTrack | null) => void;
+  updateAudioTrack: (patch: Partial<AudioTrack>) => void;
+  toggleBeatMarkerAtFrame: (frame: number) => void;
+  clearBeatMarkers: () => void;
+
   // Raster updates
   commitRasterAsset: (assetId: string, dataUrl: string, label?: string) => void;
   updateProjectThumbnail: (thumbnailDataUrl: string) => void;
@@ -248,6 +307,7 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => {
     return {
       compositions: cloneCompositions(s.activeProject.compositions),
       assets: cloneAssets(s.activeProject.assets),
+      beatMarkers: s.activeProject.beatMarkers ? [...s.activeProject.beatMarkers] : undefined,
       selectedLayerId: s.selectedLayerId,
       compositionStack: [...s.compositionStack],
       label,
@@ -496,6 +556,10 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => {
         ...s.activeProject,
         compositions: cloneCompositions(previous.compositions),
         assets: cloneAssets(previous.assets),
+        beatMarkers:
+          previous.beatMarkers !== undefined
+            ? [...previous.beatMarkers]
+            : s.activeProject.beatMarkers,
         updatedAt: Date.now(),
       };
 
@@ -520,6 +584,8 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => {
         ...s.activeProject,
         compositions: cloneCompositions(next.compositions),
         assets: cloneAssets(next.assets),
+        beatMarkers:
+          next.beatMarkers !== undefined ? [...next.beatMarkers] : s.activeProject.beatMarkers,
         updatedAt: Date.now(),
       };
 
@@ -1226,7 +1292,11 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => {
     moveKeyframeFrame: (layerId, property, keyframeId, newFrame, recordHistory = false) => {
       const proj = get().activeProject;
       const maxFrame = proj ? Math.max(0, proj.durationFrames - 1) : 119;
-      const clamped = Math.max(0, Math.min(maxFrame, Math.round(newFrame)));
+      const { magneticSnap } = useTimelineStore.getState();
+      const targetFrame = magneticSnap
+        ? snapFrameToBeat(newFrame, proj?.beatMarkers, 3).frame
+        : Math.round(newFrame);
+      const clamped = Math.max(0, Math.min(maxFrame, targetFrame));
 
       mutateActiveComposition(
         (comp) => ({
@@ -1355,6 +1425,313 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => {
         }),
         { recordHistory: true, label: 'Remove Motion Modifier' }
       );
+    },
+
+    addShaderEffect: (layerId, type) => {
+      const fx = createDefaultShaderEffect(type, makeId('fx'));
+      mutateActiveComposition(
+        (comp) => ({
+          ...comp,
+          layers: comp.layers.map((l) =>
+            l.id === layerId ? { ...l, effects: [...(l.effects ?? []), fx] } : l
+          ),
+        }),
+        { recordHistory: true, label: `Add ${type} Shader` }
+      );
+    },
+
+    updateShaderEffect: (layerId, effectId, patch, recordHistory = false) => {
+      mutateActiveComposition(
+        (comp) => ({
+          ...comp,
+          layers: comp.layers.map((l) => {
+            if (l.id !== layerId || !l.effects) return l;
+            return {
+              ...l,
+              effects: l.effects.map((fx) =>
+                fx.id === effectId ? { ...fx, ...patch } : fx
+              ),
+            };
+          }),
+        }),
+        { recordHistory, label: 'Update Shader Effect' }
+      );
+    },
+
+    updateShaderEffectParam: (layerId, effectId, paramKey, value, recordHistory = false) => {
+      const { currentFrame, autoKeyframe } = useTimelineStore.getState();
+      mutateActiveComposition(
+        (comp) => ({
+          ...comp,
+          layers: comp.layers.map((l) => {
+            if (l.id !== layerId || !l.effects) return l;
+            return {
+              ...l,
+              effects: l.effects.map((fx) => {
+                if (fx.id !== effectId) return fx;
+                const nextParams = { ...fx.params, [paramKey]: value };
+                const hasTrack = Boolean(fx.keyframes?.[paramKey] && fx.keyframes[paramKey].length > 0);
+                let nextKeyframes = fx.keyframes;
+                if (autoKeyframe || hasTrack) {
+                  nextKeyframes = {
+                    ...(fx.keyframes ?? {}),
+                    [paramKey]: upsertKeyframeInTrack(fx.keyframes?.[paramKey], currentFrame, value),
+                  };
+                }
+                return { ...fx, params: nextParams, keyframes: nextKeyframes };
+              }),
+            };
+          }),
+        }),
+        { recordHistory, label: `Adjust ${paramKey}` }
+      );
+    },
+
+    removeShaderEffect: (layerId, effectId) => {
+      const tl = useTimelineStore.getState();
+      if (tl.selectedKeyframe?.effectId === effectId) {
+        tl.setSelectedKeyframe(null);
+        tl.closeGraphEditor();
+      }
+      mutateActiveComposition(
+        (comp) => ({
+          ...comp,
+          layers: comp.layers.map((l) => {
+            if (l.id !== layerId || !l.effects) return l;
+            return {
+              ...l,
+              effects: l.effects.filter((fx) => fx.id !== effectId),
+            };
+          }),
+        }),
+        { recordHistory: true, label: 'Remove Shader Effect' }
+      );
+    },
+
+    toggleShaderEffectKeyframe: (layerId, effectId, paramKey, frame) => {
+      const comp = get().getActiveComposition();
+      if (!comp) return;
+      const layer = comp.layers.find((l) => l.id === layerId);
+      const fx = layer?.effects?.find((e) => e.id === effectId);
+      if (!layer || !fx) return;
+
+      const f = Math.max(0, Math.round(frame));
+      const track = fx.keyframes?.[paramKey] ?? [];
+      const existing = track.find((k) => k.frame === f);
+      if (existing) {
+        get().deleteShaderEffectKeyframe(layerId, effectId, paramKey, existing.id);
+        return;
+      }
+
+      const evaluated = evaluateShaderEffectAtFrame(fx, f);
+      const val = evaluated[paramKey] ?? fx.params[paramKey] ?? 0;
+
+      mutateActiveComposition(
+        (c) => ({
+          ...c,
+          layers: c.layers.map((l) => {
+            if (l.id !== layerId || !l.effects) return l;
+            return {
+              ...l,
+              effects: l.effects.map((e) => {
+                if (e.id !== effectId) return e;
+                return {
+                  ...e,
+                  keyframes: {
+                    ...(e.keyframes ?? {}),
+                    [paramKey]: upsertKeyframeInTrack(e.keyframes?.[paramKey], f, val),
+                  },
+                };
+              }),
+            };
+          }),
+        }),
+        { recordHistory: true, label: `Keyframe ${paramKey}` }
+      );
+    },
+
+    deleteShaderEffectKeyframe: (layerId, effectId, paramKey, keyframeId) => {
+      const tl = useTimelineStore.getState();
+      if (tl.selectedKeyframe?.keyframeId === keyframeId) {
+        tl.setSelectedKeyframe(null);
+        tl.closeGraphEditor();
+      }
+      mutateActiveComposition(
+        (comp) => ({
+          ...comp,
+          layers: comp.layers.map((l) => {
+            if (l.id !== layerId || !l.effects) return l;
+            return {
+              ...l,
+              effects: l.effects.map((e) => {
+                if (e.id !== effectId || !e.keyframes?.[paramKey]) return e;
+                const filtered = e.keyframes[paramKey].filter((k) => k.id !== keyframeId);
+                const nextKf = { ...e.keyframes };
+                if (filtered.length === 0) {
+                  delete nextKf[paramKey];
+                } else {
+                  nextKf[paramKey] = filtered;
+                }
+                return {
+                  ...e,
+                  keyframes: Object.keys(nextKf).length > 0 ? nextKf : undefined,
+                };
+              }),
+            };
+          }),
+        }),
+        { recordHistory: true, label: 'Delete Shader Keyframe' }
+      );
+    },
+
+    moveShaderEffectKeyframe: (
+      layerId,
+      effectId,
+      paramKey,
+      keyframeId,
+      newFrame,
+      recordHistory = false
+    ) => {
+      const proj = get().activeProject;
+      const maxFrame = proj ? Math.max(0, proj.durationFrames - 1) : 119;
+      const { magneticSnap } = useTimelineStore.getState();
+      const targetFrame = magneticSnap
+        ? snapFrameToBeat(newFrame, proj?.beatMarkers, 3).frame
+        : Math.round(newFrame);
+      const clamped = Math.max(0, Math.min(maxFrame, targetFrame));
+
+      mutateActiveComposition(
+        (comp) => ({
+          ...comp,
+          layers: comp.layers.map((l) => {
+            if (l.id !== layerId || !l.effects) return l;
+            return {
+              ...l,
+              effects: l.effects.map((e) => {
+                if (e.id !== effectId || !e.keyframes?.[paramKey]) return e;
+                const track = e.keyframes[paramKey];
+                const occupied = track.some((k) => k.id !== keyframeId && k.frame === clamped);
+                if (occupied) return e;
+                return {
+                  ...e,
+                  keyframes: {
+                    ...e.keyframes,
+                    [paramKey]: sortKeyframes(
+                      track.map((k) => (k.id === keyframeId ? { ...k, frame: clamped } : k))
+                    ),
+                  },
+                };
+              }),
+            };
+          }),
+        }),
+        { recordHistory, label: 'Retime Shader Keyframe' }
+      );
+    },
+
+    updateShaderEffectKeyframeEasing: (
+      layerId,
+      effectId,
+      paramKey,
+      keyframeId,
+      curve,
+      recordHistory = true
+    ) => {
+      mutateActiveComposition(
+        (comp) => ({
+          ...comp,
+          layers: comp.layers.map((l) => {
+            if (l.id !== layerId || !l.effects) return l;
+            return {
+              ...l,
+              effects: l.effects.map((e) => {
+                if (e.id !== effectId || !e.keyframes?.[paramKey]) return e;
+                return {
+                  ...e,
+                  keyframes: {
+                    ...e.keyframes,
+                    [paramKey]: e.keyframes[paramKey].map((k) =>
+                      k.id === keyframeId ? { ...k, easing: structuredClone(curve) } : k
+                    ),
+                  },
+                };
+              }),
+            };
+          }),
+        }),
+        { recordHistory, label: 'Update Shader Easing' }
+      );
+    },
+
+    setAudioTrack: (track) => {
+      const s = get();
+      if (!s.activeProject) return;
+      set({
+        activeProject: {
+          ...s.activeProject,
+          audioTrack: track,
+          updatedAt: Date.now(),
+        },
+        notice: track ? `Loaded audio "${track.name}" (${track.durationSec.toFixed(1)}s).` : 'Removed audio track.',
+      });
+      scheduleAutoSave();
+    },
+
+    updateAudioTrack: (patch) => {
+      const s = get();
+      if (!s.activeProject?.audioTrack) return;
+      set({
+        activeProject: {
+          ...s.activeProject,
+          audioTrack: {
+            ...s.activeProject.audioTrack,
+            ...patch,
+          },
+          updatedAt: Date.now(),
+        },
+      });
+      scheduleAutoSave();
+    },
+
+    toggleBeatMarkerAtFrame: (frame) => {
+      const s = get();
+      const proj = s.activeProject;
+      if (!proj) return;
+      const f = Math.max(0, Math.min(Math.max(0, proj.durationFrames - 1), Math.round(frame)));
+      const snap = makeSnapshot('Toggle Beat Marker');
+      const existing = proj.beatMarkers ?? [];
+      const has = existing.includes(f);
+      const next = has
+        ? existing.filter((m) => m !== f)
+        : [...existing, f].sort((a, b) => a - b);
+
+      set({
+        activeProject: {
+          ...proj,
+          beatMarkers: next,
+          updatedAt: Date.now(),
+        },
+        undoStack: snap ? [...s.undoStack.slice(-(MAX_HISTORY - 1)), snap] : s.undoStack,
+        redoStack: [],
+      });
+      scheduleAutoSave();
+    },
+
+    clearBeatMarkers: () => {
+      const s = get();
+      const proj = s.activeProject;
+      if (!proj || !proj.beatMarkers?.length) return;
+      const snap = makeSnapshot('Clear Beat Markers');
+      set({
+        activeProject: {
+          ...proj,
+          beatMarkers: [],
+          updatedAt: Date.now(),
+        },
+        undoStack: snap ? [...s.undoStack.slice(-(MAX_HISTORY - 1)), snap] : s.undoStack,
+        redoStack: [],
+      });
+      scheduleAutoSave();
     },
 
     commitRasterAsset: (assetId, dataUrl, label = 'Brush Stroke') => {

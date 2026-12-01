@@ -18,6 +18,7 @@ import {
   sampleEasingCurve,
   sortKeyframes,
 } from '../engine/animationEvaluator';
+import { SHADER_EFFECT_CATALOG } from '../engine/shaderFilters';
 import { roundTo } from '../engine/transformMath';
 
 const PROPERTY_LABELS: Record<AnimatableProperty, string> = {
@@ -77,6 +78,9 @@ export const GraphEditorModal: React.FC = () => {
   const activeProject = useProjectStore((s) => s.activeProject);
   const compositionStack = useProjectStore((s) => s.compositionStack);
   const updateKeyframeEasing = useProjectStore((s) => s.updateKeyframeEasing);
+  const updateShaderEffectKeyframeEasing = useProjectStore(
+    (s) => s.updateShaderEffectKeyframeEasing
+  );
   const pushHistorySnapshot = useProjectStore((s) => s.pushHistorySnapshot);
   const setNotice = useProjectStore((s) => s.setNotice);
 
@@ -103,7 +107,7 @@ export const GraphEditorModal: React.FC = () => {
     return () => cancelAnimationFrame(rafId);
   }, [graphEditorOpen]);
 
-  // Resolve target keyframe + its span partner
+  // Resolve target keyframe + its span partner (supports both transform tracks and shader effect tracks)
   const resolved = useMemo(() => {
     if (!activeProject || !selectedKeyframe) return null;
     const compId =
@@ -112,7 +116,24 @@ export const GraphEditorModal: React.FC = () => {
     if (!comp) return null;
     const layer = comp.layers.find((l) => l.id === selectedKeyframe.layerId);
     if (!layer) return null;
-    const rawTrack = layer.keyframes?.[selectedKeyframe.property];
+
+    let rawTrack;
+    let displayPropLabel = '';
+    if (selectedKeyframe.effectId) {
+      const fx = layer.effects?.find((e) => e.id === selectedKeyframe.effectId);
+      if (!fx) return null;
+      rawTrack = fx.keyframes?.[selectedKeyframe.property];
+      const meta = SHADER_EFFECT_CATALOG[fx.type];
+      const paramLabel =
+        meta.params.find((p) => p.key === selectedKeyframe.property)?.label ??
+        selectedKeyframe.property;
+      displayPropLabel = `${meta.label} · ${paramLabel}`;
+    } else {
+      const prop = selectedKeyframe.property as AnimatableProperty;
+      rawTrack = layer.keyframes?.[prop];
+      displayPropLabel = PROPERTY_LABELS[prop] ?? selectedKeyframe.property;
+    }
+
     if (!rawTrack || rawTrack.length === 0) return null;
 
     const sorted = sortKeyframes(rawTrack);
@@ -129,7 +150,9 @@ export const GraphEditorModal: React.FC = () => {
 
     return {
       layer,
+      effectId: selectedKeyframe.effectId,
       property: selectedKeyframe.property,
+      displayPropLabel,
       startKf,
       endKf,
       curve: startKf.easing ?? DEFAULT_EASING_CURVE,
@@ -138,10 +161,27 @@ export const GraphEditorModal: React.FC = () => {
 
   if (!graphEditorOpen || !resolved) return null;
 
-  const { layer, property, startKf, endKf, curve } = resolved;
+  const { layer, effectId, property, displayPropLabel, startKf, endKf, curve } = resolved;
 
   const applyCurve = (next: EasingCurve, recordHistory = false) => {
-    updateKeyframeEasing(layer.id, property, startKf.id, next, recordHistory);
+    if (effectId) {
+      updateShaderEffectKeyframeEasing(
+        layer.id,
+        effectId,
+        property,
+        startKf.id,
+        next,
+        recordHistory
+      );
+    } else {
+      updateKeyframeEasing(
+        layer.id,
+        property as AnimatableProperty,
+        startKf.id,
+        next,
+        recordHistory
+      );
+    }
   };
 
   const sampledPoints = sampleEasingCurve(curve, 96);
@@ -192,7 +232,7 @@ export const GraphEditorModal: React.FC = () => {
   const handlePasteCurve = () => {
     if (!copiedCurve) return;
     applyCurve(structuredClone(copiedCurve), true);
-    setNotice(`Pasted easing curve onto ${layer.name} (${PROPERTY_LABELS[property]}).`);
+    setNotice(`Pasted easing curve onto ${layer.name} (${displayPropLabel}).`);
   };
 
   const isWaveOrPhysics =
@@ -231,7 +271,7 @@ export const GraphEditorModal: React.FC = () => {
               </h2>
             </div>
             <p className="text-[11px] font-mono text-[#94A3B8] mt-0.5 truncate">
-              {layer.name} · {PROPERTY_LABELS[property]} · F{' '}
+              {layer.name} · {displayPropLabel} · F{' '}
               {String(startKf.frame).padStart(3, '0')}
               {endKf ? ` → F ${String(endKf.frame).padStart(3, '0')}` : ' (Outgoing)'}
             </p>

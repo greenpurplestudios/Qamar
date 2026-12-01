@@ -17,6 +17,7 @@ interface TimelineStoreState {
   loop: boolean;
   onionSkinEnabled: boolean;
   autoKeyframe: boolean;
+  magneticSnap: boolean;
   timelineZoom: number;
   timelineExpanded: boolean;
   focusMode: boolean;
@@ -33,6 +34,7 @@ interface TimelineStoreState {
   toggleLoop: () => void;
   toggleOnionSkin: () => void;
   toggleAutoKeyframe: () => void;
+  toggleMagneticSnap: () => void;
   setTimelineZoom: (zoom: number) => void;
   setTimelineExpanded: (expanded: boolean) => void;
   toggleFocusMode: () => void;
@@ -52,6 +54,7 @@ export const useTimelineStore = create<TimelineStoreState>((set) => ({
   loop: true,
   onionSkinEnabled: false,
   autoKeyframe: false,
+  magneticSnap: true,
   timelineZoom: 1,
   timelineExpanded: true,
   focusMode: false,
@@ -90,6 +93,7 @@ export const useTimelineStore = create<TimelineStoreState>((set) => ({
   toggleLoop: () => set((s) => ({ loop: !s.loop })),
   toggleOnionSkin: () => set((s) => ({ onionSkinEnabled: !s.onionSkinEnabled })),
   toggleAutoKeyframe: () => set((s) => ({ autoKeyframe: !s.autoKeyframe })),
+  toggleMagneticSnap: () => set((s) => ({ magneticSnap: !s.magneticSnap })),
   setTimelineZoom: (zoom) =>
     set({ timelineZoom: Math.max(1, Math.min(6, Number(zoom.toFixed(2)))) }),
   setTimelineExpanded: (timelineExpanded) => set({ timelineExpanded }),

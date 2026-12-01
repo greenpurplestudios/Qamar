@@ -8,6 +8,7 @@ import {
   Texture,
   TilingSprite,
 } from 'pixi.js';
+import 'pixi.js/advanced-blend-modes';
 import type {
   Composition,
   Layer,
@@ -33,6 +34,7 @@ import {
 import { evaluateCompositionLayersAtFrame } from './animationEvaluator';
 import { DEFAULT_TEXT_STYLE, textCanvasCache } from './textRenderer';
 import { rasterCache } from './rasterCache';
+import { shaderFilterPool } from './shaderFilters';
 
 type DragMode =
   | { kind: 'none' }
@@ -252,6 +254,7 @@ export class PixiStageEngine {
       resolution: Math.min(window.devicePixelRatio || 1, 2),
       autoDensity: true,
       preserveDrawingBuffer: true,
+      useBackBuffer: true,
     });
 
     if (this.destroyed) {
@@ -356,6 +359,7 @@ export class PixiStageEngine {
       tex.destroy(true);
     }
     this.textTextures.clear();
+    shaderFilterPool.clear();
     this.checkerboardTexture?.destroy(true);
     this.checkerboardTexture = null;
 
@@ -482,6 +486,69 @@ export class PixiStageEngine {
     this.scheduleRender();
   }
 
+  private buildClippingMaskNode(
+    baseLayer: Layer,
+    layers: Layer[],
+    project: Project
+  ): Graphics | Sprite | null {
+    const worldMat = getLayerWorldMatrix(baseLayer.id, layers);
+    const pixiMat = new Matrix(
+      worldMat.a,
+      worldMat.b,
+      worldMat.c,
+      worldMat.d,
+      worldMat.tx,
+      worldMat.ty
+    );
+
+    if (baseLayer.type === 'shape') {
+      const g = new Graphics();
+      drawShapeGraphics(g, baseLayer, 0xffffff);
+      g.setFromMatrix(pixiMat);
+      return g;
+    }
+
+    if (baseLayer.type === 'paint' || baseLayer.type === 'image') {
+      if (baseLayer.assetId && project.assets[baseLayer.assetId]) {
+        const tex = this.getOrCreateAssetTexture(project.assets[baseLayer.assetId]);
+        const sprite = new Sprite(tex);
+        sprite.width = baseLayer.width;
+        sprite.height = baseLayer.height;
+        sprite.setFromMatrix(pixiMat);
+        return sprite;
+      }
+      return null;
+    }
+
+    if (baseLayer.type === 'text') {
+      const tex = this.getOrCreateTextTexture(baseLayer);
+      const sprite = new Sprite(tex);
+      sprite.width = baseLayer.width;
+      sprite.height = baseLayer.height;
+      sprite.setFromMatrix(pixiMat);
+      return sprite;
+    }
+
+    if (baseLayer.type === 'group') {
+      const g = new Graphics();
+      g.rect(0, 0, baseLayer.width, baseLayer.height).fill({ color: 0xffffff });
+      g.setFromMatrix(pixiMat);
+      return g;
+    }
+
+    return null;
+  }
+
+  private findClippingBaseLayer(layers: Layer[], index: number): Layer | null {
+    for (let j = index - 1; j >= 0; j--) {
+      const candidate = layers[j];
+      if (!candidate.clipToBelow) {
+        return candidate.visible ? candidate : null;
+      }
+    }
+    return null;
+  }
+
   private buildCompositionLayers(
     target: Container,
     layers: Layer[],
@@ -492,8 +559,16 @@ export class PixiStageEngine {
   ): void {
     if (depth > 8) return;
 
-    for (const layer of layers) {
+    for (let i = 0; i < layers.length; i++) {
+      const layer = layers[i];
       if (!layer.visible) continue;
+
+      let clippingBase: Layer | null = null;
+      if (layer.clipToBelow) {
+        clippingBase = this.findClippingBaseLayer(layers, i);
+        // If base layer below is hidden, clipped layers attached to it are hidden too (ibisPaint behavior)
+        if (!clippingBase) continue;
+      }
 
       const wrapper = new Container();
       const worldMat = getLayerWorldMatrix(layer.id, layers);
@@ -508,6 +583,14 @@ export class PixiStageEngine {
         )
       );
       wrapper.alpha = Math.max(0, Math.min(1, layer.opacity));
+
+      if (tintOverride === undefined) {
+        wrapper.blendMode = layer.blendMode ?? 'normal';
+        const activeFilters = shaderFilterPool.buildForLayer(layer.effects, frame);
+        if (activeFilters.length > 0) {
+          wrapper.filters = activeFilters;
+        }
+      }
 
       if (layer.type === 'shape') {
         const g = new Graphics();
@@ -556,6 +639,19 @@ export class PixiStageEngine {
               .stroke({ color: 0x8b5cf6, width: 1.5, alpha: 0.35 });
             wrapper.addChild(frameOutline);
           }
+        }
+      }
+
+      if (clippingBase) {
+        const maskNode = this.buildClippingMaskNode(clippingBase, layers, project);
+        if (maskNode) {
+          // Wrap in a container so mask coordinates stay in composition space while wrapper retains filters/blendMode
+          const clipHost = new Container();
+          clipHost.addChild(maskNode);
+          clipHost.addChild(wrapper);
+          clipHost.mask = maskNode;
+          target.addChild(clipHost);
+          continue;
         }
       }
 
