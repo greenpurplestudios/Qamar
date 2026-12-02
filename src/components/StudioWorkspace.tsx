@@ -231,19 +231,19 @@ export const StudioWorkspace: React.FC = () => {
 
   return (
     <div
-      className="h-full w-full flex flex-col bg-[#0B0F19] text-[#F8FAFC] overflow-hidden"
+      className="h-full w-full flex flex-col bg-[#070A10] text-[#F8FAFC] overflow-hidden"
       data-testid="studio-workspace"
     >
       {/* Studio Top Bar (hidden cleanly in Focus Mode) */}
       {!focusMode && (
-        <header className="h-14 px-2.5 sm:px-4 qamar-glass border-b border-[#2A3654] flex items-center justify-between gap-2 shrink-0 z-20">
-          {/* Left: Back + Qamar Branding + Built for Maryam Pill + Project Name & Breadcrumbs */}
+        <header className="h-14 px-2.5 sm:px-4 bg-[#141C2B] border-b border-[#222C40] flex items-center justify-between gap-2 shrink-0 z-20">
+          {/* Left: Back + Qamar Branding + Built for Maryam Tag + Project Name & Breadcrumbs */}
           <div className="flex items-center gap-2 min-w-0">
             <button
               type="button"
               onClick={() => void closeProject()}
               aria-label="Back to projects hub"
-              className="min-h-[38px] px-2 rounded-xl hover:bg-[#1C253B] text-[#94A3B8] hover:text-[#F8FAFC] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+              className="min-h-[38px] px-2 rounded-[2px] border border-[#222C40] bg-[#0D121D] hover:bg-[#141C2B] text-[#94A3B8] hover:text-[#F8FAFC] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
             >
               <ArrowLeft className="w-4 h-4" />
               <span className="hidden md:inline text-xs font-medium">Hub</span>
@@ -251,7 +251,7 @@ export const StudioWorkspace: React.FC = () => {
 
             <div className="hidden sm:flex items-center gap-2 shrink-0">
               <QamarLogo size="sm" showSubtitlePill hidePillOnMobile />
-              <div className="w-px h-5 bg-[#2A3654]" />
+              <div className="w-px h-5 bg-[#222C40]" />
             </div>
 
             <div className="flex items-center gap-1 min-w-0 overflow-x-auto">
@@ -273,10 +273,10 @@ export const StudioWorkspace: React.FC = () => {
                           type="button"
                           onClick={() => navigateCompositionBreadcrumb(crumb.index)}
                           disabled={isCurrent}
-                          className={`px-2 py-1 rounded-lg text-xs font-medium transition-colors whitespace-nowrap ${
+                          className={`px-2 py-1 rounded-[2px] text-xs font-medium transition-colors whitespace-nowrap ${
                             isCurrent
                               ? 'bg-[#8B5CF6]/20 text-[#F8FAFC] border border-[#8B5CF6]/50'
-                              : 'text-[#94A3B8] hover:text-[#F8FAFC] hover:bg-[#1C253B]'
+                              : 'text-[#94A3B8] hover:text-[#F8FAFC] hover:bg-[#0D121D] border border-transparent hover:border-[#222C40]'
                           }`}
                         >
                           {crumb.name}
@@ -297,7 +297,7 @@ export const StudioWorkspace: React.FC = () => {
               disabled={undoStack.length === 0}
               aria-label="Undo"
               title="Undo (Ctrl+Z)"
-              className="min-h-[38px] min-w-[36px] flex items-center justify-center rounded-xl text-[#F8FAFC] hover:bg-[#1C253B] disabled:opacity-35 transition-colors"
+              className="min-h-[38px] min-w-[36px] flex items-center justify-center rounded-[2px] border border-[#222C40] bg-[#0D121D] text-[#F8FAFC] hover:bg-[#141C2B] disabled:opacity-35 transition-colors"
             >
               <Undo2 className="w-4 h-4" />
             </button>
@@ -307,7 +307,7 @@ export const StudioWorkspace: React.FC = () => {
               disabled={redoStack.length === 0}
               aria-label="Redo"
               title="Redo (Ctrl+Shift+Z)"
-              className="min-h-[38px] min-w-[36px] flex items-center justify-center rounded-xl text-[#F8FAFC] hover:bg-[#1C253B] disabled:opacity-35 transition-colors"
+              className="min-h-[38px] min-w-[36px] flex items-center justify-center rounded-[2px] border border-[#222C40] bg-[#0D121D] text-[#F8FAFC] hover:bg-[#141C2B] disabled:opacity-35 transition-colors"
             >
               <Redo2 className="w-4 h-4" />
             </button>
@@ -319,10 +319,10 @@ export const StudioWorkspace: React.FC = () => {
                 onClick={() => setShowLeftPanel((v) => !v)}
                 aria-label={showLeftPanel ? 'Collapse Layers sidebar' : 'Expand Layers sidebar'}
                 title={showLeftPanel ? 'Hide Layers panel' : 'Show Layers panel'}
-                className={`min-h-[38px] min-w-[36px] flex items-center justify-center rounded-xl border transition-colors ${
+                className={`min-h-[38px] min-w-[36px] flex items-center justify-center rounded-[2px] border transition-colors ${
                   showLeftPanel
-                    ? 'bg-[#1C253B] border-[#2A3654] text-[#F8FAFC]'
-                    : 'border-transparent text-[#94A3B8] hover:text-[#F8FAFC] hover:bg-[#1C253B]'
+                    ? 'bg-[#141C2B] border-[#222C40] text-[#F8FAFC]'
+                    : 'bg-[#0D121D] border-[#222C40] text-[#94A3B8] hover:text-[#F8FAFC] hover:bg-[#141C2B]'
                 }`}
               >
                 {showLeftPanel ? (
@@ -338,10 +338,10 @@ export const StudioWorkspace: React.FC = () => {
                   showRightPanel ? 'Collapse Inspector sidebar' : 'Expand Inspector sidebar'
                 }
                 title={showRightPanel ? 'Hide Inspector panel' : 'Show Inspector panel'}
-                className={`min-h-[38px] min-w-[36px] flex items-center justify-center rounded-xl border transition-colors ${
+                className={`min-h-[38px] min-w-[36px] flex items-center justify-center rounded-[2px] border transition-colors ${
                   showRightPanel
-                    ? 'bg-[#1C253B] border-[#2A3654] text-[#F8FAFC]'
-                    : 'border-transparent text-[#94A3B8] hover:text-[#F8FAFC] hover:bg-[#1C253B]'
+                    ? 'bg-[#141C2B] border-[#222C40] text-[#F8FAFC]'
+                    : 'bg-[#0D121D] border-[#222C40] text-[#94A3B8] hover:text-[#F8FAFC] hover:bg-[#141C2B]'
                 }`}
               >
                 {showRightPanel ? (
@@ -361,10 +361,10 @@ export const StudioWorkspace: React.FC = () => {
                 }
                 aria-label="Toggle Layers panel"
                 aria-pressed={mobileDrawer === 'layers'}
-                className={`min-h-[38px] px-2.5 rounded-xl border text-xs font-medium inline-flex items-center gap-1.5 transition-colors ${
+                className={`min-h-[38px] px-2.5 rounded-[2px] border text-xs font-medium inline-flex items-center gap-1.5 transition-colors ${
                   mobileDrawer === 'layers'
                     ? 'bg-[#8B5CF6] border-[#8B5CF6] text-[#F8FAFC] qamar-active-glow'
-                    : 'bg-[#1C253B] border-[#2A3654] text-[#F8FAFC]'
+                    : 'bg-[#0D121D] border-[#222C40] text-[#F8FAFC]'
                 }`}
               >
                 <Layers className="w-4 h-4" />
@@ -377,10 +377,10 @@ export const StudioWorkspace: React.FC = () => {
                 }
                 aria-label="Toggle Transform and Brush inspector"
                 aria-pressed={mobileDrawer === 'inspector'}
-                className={`min-h-[38px] px-2.5 rounded-xl border text-xs font-medium inline-flex items-center gap-1.5 transition-colors ${
+                className={`min-h-[38px] px-2.5 rounded-[2px] border text-xs font-medium inline-flex items-center gap-1.5 transition-colors ${
                   mobileDrawer === 'inspector'
                     ? 'bg-[#8B5CF6] border-[#8B5CF6] text-[#F8FAFC] qamar-active-glow'
-                    : 'bg-[#1C253B] border-[#2A3654] text-[#F8FAFC]'
+                    : 'bg-[#0D121D] border-[#222C40] text-[#F8FAFC]'
                 }`}
               >
                 <Sliders className="w-4 h-4" />
@@ -396,7 +396,7 @@ export const StudioWorkspace: React.FC = () => {
               onClick={toggleFocusMode}
               aria-label="Enter Focus Mode (Hide UI)"
               title="Focus Mode — Hide UI / Fullscreen Canvas (F)"
-              className="min-h-[38px] px-2.5 rounded-xl bg-[#1C253B] hover:bg-[#8B5CF6]/25 border border-[#2A3654] hover:border-[#8B5CF6] text-xs font-medium text-[#F8FAFC] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
+              className="min-h-[38px] px-2.5 rounded-[2px] bg-[#0D121D] hover:bg-[#8B5CF6]/25 border border-[#222C40] hover:border-[#8B5CF6] text-xs font-medium text-[#F8FAFC] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
             >
               <Maximize2 className="w-3.5 h-3.5 text-[#8B5CF6]" />
               <span className="hidden md:inline">Focus</span>
@@ -406,7 +406,7 @@ export const StudioWorkspace: React.FC = () => {
               type="button"
               onClick={handleExport}
               aria-label="Export project JSON backup"
-              className="min-h-[38px] px-2.5 sm:px-3 rounded-xl bg-[#1C253B] hover:bg-[#8B5CF6] border border-[#2A3654] text-xs font-semibold text-[#F8FAFC] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
+              className="min-h-[38px] px-2.5 sm:px-3 rounded-[2px] bg-[#0D121D] hover:bg-[#8B5CF6] border border-[#222C40] hover:border-[#8B5CF6] text-xs font-semibold text-[#F8FAFC] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
             >
               <Download className="w-3.5 h-3.5" />
               <span className="hidden lg:inline">Export .json</span>
@@ -428,7 +428,7 @@ export const StudioWorkspace: React.FC = () => {
         {!focusMode && showLeftPanel && (
           <aside
             aria-label="Layers sidebar"
-            className="hidden xl:flex flex-col w-[304px] bg-[#131A2A] border-r border-[#2A3654] shrink-0 min-h-0"
+            className="hidden xl:flex flex-col w-[304px] bg-[#0D121D] border-r border-[#222C40] shrink-0 min-h-0"
           >
             <LayersPanel />
           </aside>
@@ -437,7 +437,7 @@ export const StudioWorkspace: React.FC = () => {
         {/* Center PixiJS WebGL Viewport */}
         <main className="relative flex-1 min-w-0 min-h-0 flex flex-col">
           {notice && !focusMode && (
-            <div className="absolute top-3 left-1/2 -translate-x-1/2 z-20 flex items-center gap-3 px-4 py-2 rounded-xl qamar-glass border border-[#8B5CF6]/60 shadow-xl text-xs text-[#F8FAFC]">
+            <div className="absolute top-3 left-1/2 -translate-x-1/2 z-20 flex items-center gap-3 px-4 py-2 rounded-[2px] bg-[#141C2B] border border-[#8B5CF6]/60 shadow-xl text-xs text-[#F8FAFC]">
               <span>{notice}</span>
               <button
                 type="button"
@@ -457,7 +457,7 @@ export const StudioWorkspace: React.FC = () => {
         {!focusMode && showRightPanel && (
           <aside
             aria-label="Transform, Effects, and Typography inspector"
-            className="hidden xl:flex flex-col w-[328px] bg-[#131A2A] border-l border-[#2A3654] shrink-0 min-h-0"
+            className="hidden xl:flex flex-col w-[328px] bg-[#0D121D] border-l border-[#222C40] shrink-0 min-h-0"
           >
             <InspectorPanel />
           </aside>
@@ -465,16 +465,16 @@ export const StudioWorkspace: React.FC = () => {
 
         {/* Responsive Drawer for Mobile & Tablet (< xl) */}
         {!focusMode && mobileDrawer !== 'none' && (
-          <div className="xl:hidden fixed inset-x-0 bottom-0 md:inset-y-14 md:left-auto md:right-0 md:w-80 z-30 max-h-[68vh] md:max-h-none flex flex-col bg-[#131A2A] border-t md:border-t-0 md:border-l border-[#2A3654] rounded-t-2xl md:rounded-none shadow-2xl">
-            <div className="flex items-center justify-between px-4 py-2.5 border-b border-[#2A3654] shrink-0">
+          <div className="xl:hidden fixed inset-x-0 bottom-0 md:inset-y-14 md:left-auto md:right-0 md:w-80 z-30 max-h-[68vh] md:max-h-none flex flex-col bg-[#0D121D] border-t md:border-t-0 md:border-l border-[#222C40] rounded-[2px] shadow-2xl">
+            <div className="flex items-center justify-between px-4 py-2.5 bg-[#141C2B] border-b border-[#222C40] shrink-0">
               <div className="flex items-center gap-1.5">
                 <button
                   type="button"
                   onClick={() => setMobileDrawer('layers')}
-                  className={`min-h-[34px] px-3 rounded-lg text-xs font-semibold transition-colors ${
+                  className={`min-h-[34px] px-3 rounded-[2px] border text-xs font-semibold transition-colors ${
                     mobileDrawer === 'layers'
-                      ? 'bg-[#8B5CF6] text-[#F8FAFC]'
-                      : 'text-[#94A3B8] hover:text-[#F8FAFC]'
+                      ? 'bg-[#8B5CF6] border-[#8B5CF6] text-[#F8FAFC]'
+                      : 'bg-[#0D121D] border-[#222C40] text-[#94A3B8] hover:text-[#F8FAFC]'
                   }`}
                 >
                   Layers
@@ -482,10 +482,10 @@ export const StudioWorkspace: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setMobileDrawer('inspector')}
-                  className={`min-h-[34px] px-3 rounded-lg text-xs font-semibold transition-colors ${
+                  className={`min-h-[34px] px-3 rounded-[2px] border text-xs font-semibold transition-colors ${
                     mobileDrawer === 'inspector'
-                      ? 'bg-[#8B5CF6] text-[#F8FAFC]'
-                      : 'text-[#94A3B8] hover:text-[#F8FAFC]'
+                      ? 'bg-[#8B5CF6] border-[#8B5CF6] text-[#F8FAFC]'
+                      : 'bg-[#0D121D] border-[#222C40] text-[#94A3B8] hover:text-[#F8FAFC]'
                   }`}
                 >
                   Inspector
@@ -495,7 +495,7 @@ export const StudioWorkspace: React.FC = () => {
                 type="button"
                 onClick={() => setMobileDrawer('none')}
                 aria-label="Close panel drawer"
-                className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg text-[#94A3B8] hover:text-[#F8FAFC]"
+                className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-[2px] border border-[#222C40] bg-[#0D121D] text-[#94A3B8] hover:text-[#F8FAFC]"
               >
                 <X className="w-4 h-4" />
               </button>

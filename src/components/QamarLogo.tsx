@@ -29,10 +29,10 @@ export const QamarLogo: React.FC<QamarLogoProps> = ({
           y="1.5"
           width="29"
           height="29"
-          rx="9"
-          fill="#1C253B"
-          stroke="#2A3654"
-          strokeWidth="1.5"
+          rx="2"
+          fill="#141C2B"
+          stroke="#222C40"
+          strokeWidth="1"
         />
         {/* Starlight Amber Crescent */}
         <path
@@ -46,7 +46,7 @@ export const QamarLogo: React.FC<QamarLogoProps> = ({
         />
         <path
           d="M19.6 12.4L15.1 16.9"
-          stroke="#0B0F19"
+          stroke="#070A10"
           strokeWidth="1.4"
           strokeLinecap="round"
         />
@@ -66,7 +66,7 @@ export const QamarLogo: React.FC<QamarLogoProps> = ({
           <span
             className={`${
               hidePillOnMobile ? 'hidden lg:inline-flex' : 'inline-flex'
-            } items-center px-2.5 py-0.5 rounded-full text-[11px] font-medium tracking-wide bg-[#8B5CF6]/12 border border-[#8B5CF6]/30 text-[#C4B5FD] whitespace-nowrap`}
+            } items-center px-2 py-0.5 rounded-[2px] text-[11px] font-mono font-medium tracking-wide bg-[#141C2B] border border-[#222C40] text-[#C4B5FD] whitespace-nowrap`}
           >
             Built for Maryam
           </span>

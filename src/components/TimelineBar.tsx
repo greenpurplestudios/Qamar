@@ -340,7 +340,7 @@ export const TimelineBar: React.FC = () => {
 
   return (
     <footer
-      className="bg-[#131A2A] border-t border-[#2A3654] shrink-0 select-none flex flex-col"
+      className="bg-[#0D121D] border-t border-[#222C40] shrink-0 select-none touch-none overscroll-none qamar-gesture-lock flex flex-col"
       aria-label="Animation timeline"
       data-testid="timeline-bar"
     >
@@ -355,7 +355,7 @@ export const TimelineBar: React.FC = () => {
       />
 
       {/* Top Transport, Audio Beat-Sync & Keyframe Controls Row */}
-      <div className="flex items-center justify-between gap-2 px-2.5 sm:px-4 py-1.5 border-b border-[#2A3654]/80 overflow-x-auto">
+      <div className="flex items-center justify-between gap-2 px-2.5 sm:px-4 py-1.5 bg-[#141C2B] border-b border-[#222C40] overflow-x-auto">
         {/* Playback, Onion Skin & Beat-Sync Controls */}
         <div className="flex items-center gap-1 shrink-0">
           <button
@@ -363,7 +363,7 @@ export const TimelineBar: React.FC = () => {
             onClick={() => setCurrentFrame(0, durationFrames)}
             aria-label="Go to start frame"
             title="Start (Frame 0)"
-            className="min-h-[34px] min-w-[32px] flex items-center justify-center rounded-lg text-[#94A3B8] hover:text-[#F8FAFC] hover:bg-[#1C253B]"
+            className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-[2px] border border-[#222C40] bg-[#0D121D] text-[#94A3B8] hover:text-[#F8FAFC] hover:bg-[#141C2B]"
           >
             <SkipBack className="w-4 h-4" />
           </button>
@@ -372,7 +372,7 @@ export const TimelineBar: React.FC = () => {
             onClick={() => stepFrame(-1, durationFrames)}
             aria-label="Previous frame"
             title="Previous frame"
-            className="min-h-[34px] min-w-[32px] flex items-center justify-center rounded-lg text-[#94A3B8] hover:text-[#F8FAFC] hover:bg-[#1C253B]"
+            className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-[2px] border border-[#222C40] bg-[#0D121D] text-[#94A3B8] hover:text-[#F8FAFC] hover:bg-[#141C2B]"
           >
             <StepBack className="w-4 h-4" />
           </button>
@@ -381,7 +381,7 @@ export const TimelineBar: React.FC = () => {
             onClick={togglePlay}
             aria-label={isPlaying ? 'Pause playback' : 'Play preview'}
             title="Play / Pause (Space)"
-            className="min-h-[34px] min-w-[38px] flex items-center justify-center rounded-lg bg-[#8B5CF6] hover:bg-[#7C3AED] text-[#F8FAFC] qamar-active-glow transition-all active:scale-95"
+            className="min-h-[36px] min-w-[40px] flex items-center justify-center rounded-[2px] border border-[#A78BFA]/40 bg-[#8B5CF6] hover:bg-[#7C3AED] text-[#F8FAFC] qamar-active-glow transition-all active:scale-95"
           >
             {isPlaying ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
           </button>
@@ -390,7 +390,7 @@ export const TimelineBar: React.FC = () => {
             onClick={() => stepFrame(1, durationFrames)}
             aria-label="Next frame"
             title="Next frame"
-            className="min-h-[34px] min-w-[32px] flex items-center justify-center rounded-lg text-[#94A3B8] hover:text-[#F8FAFC] hover:bg-[#1C253B]"
+            className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-[2px] border border-[#222C40] bg-[#0D121D] text-[#94A3B8] hover:text-[#F8FAFC] hover:bg-[#141C2B]"
           >
             <StepForward className="w-4 h-4" />
           </button>
@@ -401,16 +401,16 @@ export const TimelineBar: React.FC = () => {
             aria-label={loop ? 'Disable loop playback' : 'Enable loop playback'}
             aria-pressed={loop}
             title="Loop playback"
-            className={`min-h-[34px] min-w-[32px] flex items-center justify-center rounded-lg border transition-colors ${
+            className={`min-h-[36px] min-w-[36px] flex items-center justify-center rounded-[2px] border transition-colors ${
               loop
                 ? 'bg-[#8B5CF6]/20 border-[#8B5CF6]/60 text-[#C4B5FD]'
-                : 'border-transparent text-[#94A3B8] hover:text-[#F8FAFC] hover:bg-[#1C253B]'
+                : 'bg-[#0D121D] border-[#222C40] text-[#94A3B8] hover:text-[#F8FAFC] hover:bg-[#141C2B]'
             }`}
           >
             <Repeat className="w-3.5 h-3.5" />
           </button>
 
-          <div className="w-px h-5 bg-[#2A3654] mx-0.5 hidden sm:block" />
+          <div className="w-px h-5 bg-[#222C40] mx-0.5 hidden sm:block" />
 
           {/* Import Local Audio Track */}
           <button
@@ -418,10 +418,10 @@ export const TimelineBar: React.FC = () => {
             onClick={() => audioInputRef.current?.click()}
             aria-label="Import local audio file"
             title={audioTrack ? `Replace audio (${audioTrack.name})` : 'Import .mp3 / .wav / .ogg audio'}
-            className={`min-h-[34px] px-2 rounded-lg border text-xs font-medium inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
+            className={`min-h-[36px] px-2 rounded-[2px] border text-xs font-medium inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
               audioTrack
                 ? 'bg-[#8B5CF6]/20 border-[#8B5CF6]/70 text-[#C4B5FD]'
-                : 'bg-[#1C253B] border-[#2A3654] text-[#94A3B8] hover:text-[#F8FAFC] hover:border-[#8B5CF6]'
+                : 'bg-[#0D121D] border-[#222C40] text-[#94A3B8] hover:text-[#F8FAFC] hover:border-[#8B5CF6]'
             }`}
           >
             <Music className="w-3.5 h-3.5" />
@@ -435,16 +435,16 @@ export const TimelineBar: React.FC = () => {
             aria-label="Mark beat at current frame"
             aria-pressed={hasBeatHere}
             title="Drop / remove Starlight Amber beat marker (M)"
-            className={`min-h-[34px] px-2 rounded-lg border text-xs font-medium inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
+            className={`min-h-[36px] px-2 rounded-[2px] border text-xs font-medium inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
               hasBeatHere
                 ? 'bg-[#FBBF24]/25 border-[#FBBF24] text-[#FBBF24]'
-                : 'bg-[#1C253B] border-[#2A3654] text-[#FBBF24] hover:border-[#FBBF24]'
+                : 'bg-[#0D121D] border-[#222C40] text-[#FBBF24] hover:border-[#FBBF24]'
             }`}
           >
             <Diamond className={`w-3 h-3 ${hasBeatHere ? 'fill-[#FBBF24]' : ''}`} />
             <span className="hidden md:inline">Mark Beat</span>
             {beatMarkers.length > 0 && (
-              <span className="font-mono text-[10px] px-1 rounded bg-[#0B0F19]/60 text-[#FBBF24]">
+              <span className="font-mono text-[10px] px-1 rounded-[2px] bg-[#070A10]/60 text-[#FBBF24]">
                 {beatMarkers.length}
               </span>
             )}
@@ -457,10 +457,10 @@ export const TimelineBar: React.FC = () => {
             aria-label={magneticSnap ? 'Disable magnetic beat snap' : 'Enable magnetic beat snap'}
             aria-pressed={magneticSnap}
             title="Magnetic Snap keyframes to beat markers (±3 frames)"
-            className={`min-h-[34px] min-w-[32px] px-2 rounded-lg border text-xs font-medium inline-flex items-center gap-1 transition-colors whitespace-nowrap ${
+            className={`min-h-[36px] min-w-[34px] px-2 rounded-[2px] border text-xs font-medium inline-flex items-center gap-1 transition-colors whitespace-nowrap ${
               magneticSnap
                 ? 'bg-[#34D399]/18 border-[#34D399] text-[#34D399]'
-                : 'bg-[#1C253B] border-[#2A3654] text-[#94A3B8] hover:text-[#F8FAFC]'
+                : 'bg-[#0D121D] border-[#222C40] text-[#94A3B8] hover:text-[#F8FAFC]'
             }`}
           >
             <Magnet className="w-3.5 h-3.5" />
@@ -474,10 +474,10 @@ export const TimelineBar: React.FC = () => {
             aria-label={onionSkinEnabled ? 'Disable onion skinning' : 'Enable onion skinning'}
             aria-pressed={onionSkinEnabled}
             title="Onion Skinning (ghost prev/next frames)"
-            className={`min-h-[34px] px-2 rounded-lg border text-xs font-medium inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
+            className={`min-h-[36px] px-2 rounded-[2px] border text-xs font-medium inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
               onionSkinEnabled
                 ? 'bg-[#34D399]/18 border-[#34D399] text-[#34D399]'
-                : 'bg-[#1C253B] border-[#2A3654] text-[#94A3B8] hover:text-[#F8FAFC]'
+                : 'bg-[#0D121D] border-[#222C40] text-[#94A3B8] hover:text-[#F8FAFC]'
             }`}
           >
             <Eye className="w-3.5 h-3.5" />
@@ -491,10 +491,10 @@ export const TimelineBar: React.FC = () => {
             aria-label={autoKeyframe ? 'Disable auto keyframe' : 'Enable auto keyframe'}
             aria-pressed={autoKeyframe}
             title="Auto-Key transforms & shaders at current frame"
-            className={`min-h-[34px] px-2 rounded-lg border text-xs font-medium inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
+            className={`min-h-[36px] px-2 rounded-[2px] border text-xs font-medium inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
               autoKeyframe
                 ? 'bg-[#FBBF24]/18 border-[#FBBF24] text-[#FBBF24]'
-                : 'bg-[#1C253B] border-[#2A3654] text-[#94A3B8] hover:text-[#F8FAFC]'
+                : 'bg-[#0D121D] border-[#222C40] text-[#94A3B8] hover:text-[#F8FAFC]'
             }`}
           >
             <CircleDot className="w-3.5 h-3.5" />
@@ -502,21 +502,37 @@ export const TimelineBar: React.FC = () => {
           </button>
         </div>
 
-        {/* Center Timecode & Frame Readout */}
-        <div className="flex items-center gap-1.5 sm:gap-2 px-2.5 py-1 rounded-lg bg-[#0B0F19] border border-[#2A3654] font-mono text-[11px] sm:text-xs text-[#F8FAFC] whitespace-nowrap shrink-0">
-          <span data-testid="timeline-timecode" className="text-[#F8FAFC] font-medium">
-            {formatTimecode(currentFrame, fps)}
-          </span>
-          <span className="text-[#2A3654]" aria-hidden="true">
-            |
-          </span>
-          <span className="text-[#94A3B8]">
-            F {String(currentFrame).padStart(3, '0')}/{durationFrames}
-          </span>
-          <span className="hidden sm:inline text-[#2A3654]" aria-hidden="true">
-            |
-          </span>
-          <span className="hidden sm:inline text-[#94A3B8]">{fps} FPS</span>
+        {/* Center Playhead Timecode & Dedicated + KEYFRAME Thumb Button */}
+        <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 px-2.5 min-h-[36px] rounded-[2px] bg-[#070A10] border border-[#222C40] font-mono text-[11px] sm:text-xs text-[#F8FAFC] whitespace-nowrap shrink-0">
+            <span data-testid="timeline-timecode" className="text-[#F8FAFC] font-medium">
+              {formatTimecode(currentFrame, fps)}
+            </span>
+            <span className="text-[#222C40]" aria-hidden="true">
+              |
+            </span>
+            <span className="text-[#94A3B8]">
+              F {String(currentFrame).padStart(3, '0')}/{durationFrames}
+            </span>
+            <span className="hidden sm:inline text-[#222C40]" aria-hidden="true">
+              |
+            </span>
+            <span className="hidden sm:inline text-[#94A3B8]">{fps} FPS</span>
+          </div>
+
+          {/* Dedicated + KEYFRAME Thumb Button beside the Playhead */}
+          <button
+            type="button"
+            disabled={!selectedLayer}
+            onClick={handleQuickAddKeyframe}
+            data-testid="add-keyframe-thumb-btn"
+            aria-label="Add keyframe at current frame"
+            title="Add keyframe at playhead"
+            className="min-h-[38px] px-2.5 sm:px-3 rounded-[2px] bg-[#FBBF24]/20 hover:bg-[#FBBF24]/30 active:bg-[#FBBF24]/40 border border-[#FBBF24] font-mono text-[11px] sm:text-xs font-bold tracking-wide text-[#FBBF24] inline-flex items-center gap-1.5 disabled:opacity-40 whitespace-nowrap transition-colors shrink-0"
+          >
+            <Diamond className="w-3.5 h-3.5 fill-[#FBBF24]" />
+            <span>+ KEYFRAME</span>
+          </button>
         </div>
 
         {/* Right Keyframe Actions, Graph Editor, Timeline Zoom & Collapse */}
@@ -528,23 +544,10 @@ export const TimelineBar: React.FC = () => {
             onClick={handleOpenGraph}
             aria-label="Open Easing and Wave Graph Editor"
             title="Easing & Wave/Bounce Graph Editor"
-            className="min-h-[34px] px-2.5 rounded-lg bg-[#8B5CF6]/20 hover:bg-[#8B5CF6] border border-[#8B5CF6]/60 text-xs font-semibold text-[#F8FAFC] inline-flex items-center gap-1.5 transition-colors disabled:opacity-40 whitespace-nowrap"
+            className="min-h-[36px] px-2.5 rounded-[2px] bg-[#8B5CF6]/20 hover:bg-[#8B5CF6] border border-[#8B5CF6]/60 text-xs font-semibold text-[#F8FAFC] inline-flex items-center gap-1.5 transition-colors disabled:opacity-40 whitespace-nowrap"
           >
             <Waves className="w-3.5 h-3.5 text-[#FBBF24]" />
             <span className="hidden sm:inline">Graph</span>
-          </button>
-
-          {/* Add Keyframe */}
-          <button
-            type="button"
-            disabled={!selectedLayer}
-            onClick={handleQuickAddKeyframe}
-            aria-label="Add keyframe at current frame"
-            title="Add keyframe at playhead"
-            className="min-h-[34px] px-2 rounded-lg bg-[#1C253B] hover:border-[#FBBF24] border border-[#2A3654] text-xs font-medium text-[#FBBF24] inline-flex items-center gap-1 disabled:opacity-40 whitespace-nowrap"
-          >
-            <Diamond className="w-3.5 h-3.5" />
-            <span className="hidden xl:inline">+ Key</span>
           </button>
 
           {/* Copy / Paste / Delete selected keyframe */}
@@ -556,7 +559,7 @@ export const TimelineBar: React.FC = () => {
                   onClick={handleCopyKeyframe}
                   aria-label="Copy selected keyframe"
                   title="Copy keyframe"
-                  className="min-h-[34px] min-w-[32px] flex items-center justify-center rounded-lg bg-[#1C253B] border border-[#2A3654] text-[#F8FAFC] hover:border-[#8B5CF6]"
+                  className="min-h-[34px] min-w-[32px] flex items-center justify-center rounded-[2px] bg-[#0D121D] border border-[#222C40] text-[#F8FAFC] hover:border-[#8B5CF6]"
                 >
                   <Copy className="w-3.5 h-3.5" />
                 </button>
@@ -583,7 +586,7 @@ export const TimelineBar: React.FC = () => {
                 }}
                 aria-label="Delete selected keyframe"
                 title="Delete selected keyframe"
-                className="min-h-[34px] min-w-[32px] flex items-center justify-center rounded-lg bg-[#1C253B] border border-[#2A3654] text-[#FB7185] hover:border-[#FB7185]"
+                className="min-h-[34px] min-w-[32px] flex items-center justify-center rounded-[2px] bg-[#0D121D] border border-[#222C40] text-[#FB7185] hover:border-[#FB7185]"
               >
                 <Trash2 className="w-3.5 h-3.5" />
               </button>
@@ -597,7 +600,7 @@ export const TimelineBar: React.FC = () => {
               onClick={handlePasteKeyframe}
               aria-label="Paste keyframe at playhead"
               title={`Paste ${PROPERTY_META[copiedKeyframe.property].short} keyframe at F ${currentFrame}`}
-              className="min-h-[34px] px-2 rounded-lg bg-[#FBBF24]/15 border border-[#FBBF24]/50 text-[#FBBF24] text-xs font-medium inline-flex items-center gap-1 disabled:opacity-40"
+              className="min-h-[34px] px-2 rounded-[2px] bg-[#FBBF24]/15 border border-[#FBBF24]/50 text-[#FBBF24] text-xs font-medium inline-flex items-center gap-1 disabled:opacity-40"
             >
               <ClipboardPaste className="w-3.5 h-3.5" />
               <span className="hidden lg:inline">Paste</span>
@@ -605,13 +608,13 @@ export const TimelineBar: React.FC = () => {
           )}
 
           {/* Timeline Zoom - / + */}
-          <div className="hidden sm:flex items-center gap-1 ml-0.5 bg-[#0B0F19] border border-[#2A3654] rounded-lg px-1 py-0.5">
+          <div className="hidden sm:flex items-center gap-1 ml-0.5 bg-[#070A10] border border-[#222C40] rounded-[2px] px-1 py-0.5">
             <button
               type="button"
               onClick={() => setTimelineZoom(timelineZoom - 0.5)}
               disabled={timelineZoom <= 1}
               aria-label="Zoom out timeline"
-              className="h-7 w-7 flex items-center justify-center rounded-md text-[#94A3B8] hover:text-[#F8FAFC] hover:bg-[#1C253B] disabled:opacity-35"
+              className="h-7 w-7 flex items-center justify-center rounded-[2px] text-[#94A3B8] hover:text-[#F8FAFC] hover:bg-[#141C2B] disabled:opacity-35"
             >
               <ZoomOut className="w-3.5 h-3.5" />
             </button>
@@ -623,7 +626,7 @@ export const TimelineBar: React.FC = () => {
               onClick={() => setTimelineZoom(timelineZoom + 0.5)}
               disabled={timelineZoom >= 6}
               aria-label="Zoom in timeline"
-              className="h-7 w-7 flex items-center justify-center rounded-md text-[#94A3B8] hover:text-[#F8FAFC] hover:bg-[#1C253B] disabled:opacity-35"
+              className="h-7 w-7 flex items-center justify-center rounded-[2px] text-[#94A3B8] hover:text-[#F8FAFC] hover:bg-[#141C2B] disabled:opacity-35"
             >
               <ZoomIn className="w-3.5 h-3.5" />
             </button>
@@ -635,7 +638,7 @@ export const TimelineBar: React.FC = () => {
             onClick={() => setTimelineExpanded(!timelineExpanded)}
             aria-label={timelineExpanded ? 'Collapse keyframe tracks' : 'Expand keyframe tracks'}
             title={timelineExpanded ? 'Compact timeline' : 'Expand multi-track lanes'}
-            className="min-h-[34px] min-w-[32px] flex items-center justify-center rounded-lg bg-[#1C253B] border border-[#2A3654] text-[#94A3B8] hover:text-[#F8FAFC]"
+            className="min-h-[34px] min-w-[32px] flex items-center justify-center rounded-[2px] bg-[#0D121D] border border-[#222C40] text-[#94A3B8] hover:text-[#F8FAFC]"
           >
             {timelineExpanded ? (
               <ChevronDown className="w-4 h-4" />
@@ -655,9 +658,9 @@ export const TimelineBar: React.FC = () => {
         onPointerCancel={handleTrackContainerPointerUp}
       >
         {/* Left Sticky Property & Audio Header Column */}
-        <div className="w-32 sm:w-40 shrink-0 bg-[#131A2A] border-r border-[#2A3654] flex flex-col">
+        <div className="w-32 sm:w-40 shrink-0 bg-[#0D121D] border-r border-[#222C40] flex flex-col">
           {/* Ruler Header Cell */}
-          <div className="h-7 px-2.5 flex items-center justify-between border-b border-[#2A3654] bg-[#1C253B]/55">
+          <div className="h-7 px-2.5 flex items-center justify-between border-b border-[#222C40] bg-[#141C2B]">
             <span className="text-[11px] font-semibold text-[#F8FAFC] truncate">
               {selectedLayer ? selectedLayer.name : 'No Layer'}
             </span>
@@ -666,7 +669,7 @@ export const TimelineBar: React.FC = () => {
           {/* Audio Track Header Cell (when local audio is loaded) */}
           {audioTrack && (
             <div
-              className="h-9 px-2 flex items-center justify-between gap-1 border-b border-[#2A3654] bg-[#1C253B]/35"
+              className="h-9 px-2 flex items-center justify-between gap-1 border-b border-[#222C40] bg-[#141C2B]/65"
               data-testid="audio-track-header"
             >
               <div className="flex items-center gap-1.5 min-w-0">
@@ -683,7 +686,7 @@ export const TimelineBar: React.FC = () => {
                   type="button"
                   onClick={() => updateAudioTrack({ muted: !audioTrack.muted })}
                   aria-label={audioTrack.muted ? 'Unmute audio' : 'Mute audio'}
-                  className={`h-6 w-6 flex items-center justify-center rounded transition-colors ${
+                  className={`h-6 w-6 flex items-center justify-center rounded-[2px] transition-colors ${
                     audioTrack.muted
                       ? 'text-[#FB7185] bg-[#FB7185]/15'
                       : 'text-[#94A3B8] hover:text-[#F8FAFC]'
@@ -700,7 +703,7 @@ export const TimelineBar: React.FC = () => {
                   onClick={() => setAudioTrack(null)}
                   aria-label="Remove audio track"
                   title="Remove audio track"
-                  className="h-6 w-6 flex items-center justify-center rounded text-[#94A3B8] hover:text-[#FB7185]"
+                  className="h-6 w-6 flex items-center justify-center rounded-[2px] text-[#94A3B8] hover:text-[#FB7185]"
                 >
                   <X className="w-3 h-3" />
                 </button>
@@ -717,7 +720,7 @@ export const TimelineBar: React.FC = () => {
                   rightTracksScrollRef.current.scrollTop = e.currentTarget.scrollTop;
                 }
               }}
-              className="max-h-[112px] sm:max-h-[132px] overflow-y-auto divide-y divide-[#2A3654]/40"
+              className="max-h-[112px] sm:max-h-[132px] overflow-y-auto divide-y divide-[#222C40]"
             >
               {selectedLayer ? (
                 <>
@@ -727,7 +730,7 @@ export const TimelineBar: React.FC = () => {
                     return (
                       <div
                         key={row.rowKey}
-                        className="h-7 px-2 flex items-center justify-between gap-1 bg-[#131A2A] hover:bg-[#1C253B]/60"
+                        className="h-7 px-2 flex items-center justify-between gap-1 bg-[#0D121D] hover:bg-[#141C2B]"
                       >
                         <div className="flex items-center gap-1 min-w-0">
                           <Sparkles className="w-2.5 h-2.5 text-[#34D399] shrink-0" />
@@ -749,7 +752,7 @@ export const TimelineBar: React.FC = () => {
                             )
                           }
                           aria-label={`${hasKeyHere ? 'Remove' : 'Add'} ${row.fullLabel} keyframe at frame ${currentFrame}`}
-                          className={`h-5 w-5 flex items-center justify-center rounded transition-colors shrink-0 ${
+                          className={`h-5 w-5 flex items-center justify-center rounded-[2px] transition-colors shrink-0 ${
                             hasKeyHere
                               ? 'text-[#FBBF24]'
                               : 'text-[#FBBF24]/55 hover:text-[#FBBF24]'
@@ -771,7 +774,7 @@ export const TimelineBar: React.FC = () => {
                     return (
                       <div
                         key={prop}
-                        className="h-7 px-2 flex items-center justify-between gap-1 bg-[#131A2A] hover:bg-[#1C253B]/60"
+                        className="h-7 px-2 flex items-center justify-between gap-1 bg-[#0D121D] hover:bg-[#141C2B]"
                       >
                         <span
                           className={`text-[11px] truncate ${
@@ -791,7 +794,7 @@ export const TimelineBar: React.FC = () => {
                               ? `Remove ${PROPERTY_META[prop].label} keyframe`
                               : `Add ${PROPERTY_META[prop].label} keyframe`
                           }
-                          className={`h-5 w-5 flex items-center justify-center rounded transition-colors shrink-0 ${
+                          className={`h-5 w-5 flex items-center justify-center rounded-[2px] transition-colors shrink-0 ${
                             hasKeyHere
                               ? 'text-[#FBBF24]'
                               : hasAny
@@ -817,7 +820,7 @@ export const TimelineBar: React.FC = () => {
         </div>
 
         {/* Right Scrollable Zoomed Ruler, Audio Waveform & Keyframe Lanes */}
-        <div className="flex-1 min-w-0 overflow-x-auto bg-[#0B0F19]">
+        <div className="flex-1 min-w-0 overflow-x-auto bg-[#070A10]">
           <div
             ref={tracksInnerRef}
             style={{ width: `${timelineZoom * 100}%` }}
@@ -866,13 +869,13 @@ export const TimelineBar: React.FC = () => {
               onPointerUp={() => {
                 scrubbingRef.current = false;
               }}
-              className="relative h-7 border-b border-[#2A3654] bg-[#0B0F19] cursor-pointer touch-none"
+              className="relative h-7 border-b border-[#222C40] bg-[#141C2B] cursor-pointer touch-none"
             >
               {/* Frame Ticks */}
               <div className="absolute inset-0 flex justify-between px-2 pointer-events-none">
                 {Array.from({ length: rulerTickCount + 1 }).map((_, idx) => (
                   <div key={idx} className="flex flex-col items-center">
-                    <div className="w-px h-2 bg-[#2A3654]" />
+                    <div className="w-px h-2 bg-[#222C40]" />
                     <span className="font-mono text-[9px] text-[#94A3B8] leading-none mt-0.5">
                       {Math.round((idx / rulerTickCount) * (durationFrames - 1))}
                     </span>
@@ -907,7 +910,7 @@ export const TimelineBar: React.FC = () => {
                     style={{ left: `${leftPct}%` }}
                     className="absolute bottom-0.5 -translate-x-1/2 w-3.5 h-3.5 flex items-center justify-center z-10 group"
                   >
-                    <span className="block w-2 h-2 rotate-45 bg-[#FBBF24] border border-[#0B0F19] group-hover:scale-125 transition-transform" />
+                    <span className="block w-2 h-2 rotate-45 bg-[#FBBF24] border border-[#070A10] group-hover:scale-125 transition-transform" />
                   </button>
                 );
               })}
@@ -921,7 +924,7 @@ export const TimelineBar: React.FC = () => {
                   if (pinchPointersRef.current.size >= 2) return;
                   setCurrentFrame(clientXToFrame(e.clientX), durationFrames);
                 }}
-                className="relative h-9 border-b border-[#2A3654] bg-[#0B0F19]/90 overflow-hidden cursor-pointer"
+                className="relative h-9 border-b border-[#222C40] bg-[#070A10] overflow-hidden cursor-pointer"
               >
                 <div
                   style={{ width: `${audioWidthPct}%` }}
@@ -940,7 +943,7 @@ export const TimelineBar: React.FC = () => {
                       y1="18"
                       x2="1000"
                       y2="18"
-                      stroke="#2A3654"
+                      stroke="#222C40"
                       strokeWidth="1"
                     />
                     {audioTrack.peaks.map((peak, idx) => {
@@ -955,7 +958,7 @@ export const TimelineBar: React.FC = () => {
                           y={18 - halfH}
                           width={barW}
                           height={halfH * 2}
-                          rx="0.8"
+                          rx="0.5"
                           fill={peak > 0.78 ? '#FBBF24' : '#8B5CF6'}
                           fillOpacity={peak > 0.78 ? '0.9' : '0.72'}
                         />
@@ -975,7 +978,7 @@ export const TimelineBar: React.FC = () => {
                     leftTracksScrollRef.current.scrollTop = e.currentTarget.scrollTop;
                   }
                 }}
-                className="max-h-[112px] sm:max-h-[132px] overflow-y-auto divide-y divide-[#2A3654]/35 relative z-[1]"
+                className="max-h-[112px] sm:max-h-[132px] overflow-y-auto divide-y divide-[#222C40] relative z-[1]"
               >
                 {selectedLayer ? (
                   <>
@@ -984,7 +987,7 @@ export const TimelineBar: React.FC = () => {
                       <div
                         key={row.rowKey}
                         data-testid={`shader-track-${row.paramKey}`}
-                        className="relative h-7 bg-[#0B0F19]/80 hover:bg-[#131A2A]/50 transition-colors"
+                        className="relative h-7 bg-[#070A10] hover:bg-[#0D121D] transition-colors"
                       >
                         {row.keyframes.map((kf, i) => {
                           const next = row.keyframes[i + 1];
@@ -1015,7 +1018,7 @@ export const TimelineBar: React.FC = () => {
                               }}
                               title={`Edit ${row.fullLabel} curve (F ${kf.frame} → F ${next.frame})`}
                               style={{ left: `${leftPct}%`, width: `${widthPct}%` }}
-                              className={`absolute top-1/2 -translate-y-1/2 h-2 rounded-full transition-colors ${
+                              className={`absolute top-1/2 -translate-y-1/2 h-2 rounded-[2px] transition-colors ${
                                 isSelectedSpan
                                   ? 'bg-[#34D399]/75 ring-1 ring-[#F8FAFC]/50'
                                   : 'bg-[#34D399]/35 hover:bg-[#34D399]/60'
@@ -1082,7 +1085,7 @@ export const TimelineBar: React.FC = () => {
                               onPointerUp={() => {
                                 draggingKfRef.current = null;
                               }}
-                              onDoubleClick={(e) => {
+                                onDoubleClick={(e) => {
                                 e.stopPropagation();
                                 openGraphEditor({
                                   layerId: selectedLayer.id,
@@ -1091,15 +1094,17 @@ export const TimelineBar: React.FC = () => {
                                   keyframeId: kf.id,
                                 });
                               }}
-                              className="absolute top-1/2 -translate-x-1/2 -translate-y-1/2 w-5 h-5 flex items-center justify-center cursor-ew-resize touch-none z-10 group"
+                              className="absolute top-1/2 -translate-x-1/2 -translate-y-1/2 min-w-[26px] min-h-[26px] w-7 h-7 flex items-center justify-center cursor-ew-resize touch-none z-10 group"
                             >
-                              <span
-                                className={`block w-2.5 h-2.5 rotate-45 transition-transform ${
-                                  isSelected
-                                    ? 'bg-[#FBBF24] ring-2 ring-[#F8FAFC] scale-125'
-                                    : 'bg-[#FBBF24] border border-[#0B0F19] group-hover:scale-115'
-                                }`}
-                              />
+                              <span className="w-[18px] h-[18px] flex items-center justify-center rounded-[2px]">
+                                <span
+                                  className={`block w-3 h-3 rotate-45 transition-transform ${
+                                    isSelected
+                                      ? 'bg-[#FBBF24] ring-2 ring-[#F8FAFC] scale-125'
+                                      : 'bg-[#FBBF24] border border-[#070A10] group-hover:scale-115'
+                                  }`}
+                                />
+                              </span>
                             </button>
                           );
                         })}
@@ -1113,7 +1118,7 @@ export const TimelineBar: React.FC = () => {
                       return (
                         <div
                           key={prop}
-                          className="relative h-7 bg-[#0B0F19]/75 hover:bg-[#131A2A]/50 transition-colors"
+                          className="relative h-7 bg-[#070A10] hover:bg-[#0D121D] transition-colors"
                         >
                           {/* Clickable Easing Spans between adjacent keyframes */}
                           {sorted.map((kf, i) => {
@@ -1152,7 +1157,7 @@ export const TimelineBar: React.FC = () => {
                                   left: `${leftPct}%`,
                                   width: `${widthPct}%`,
                                 }}
-                                className={`absolute top-1/2 -translate-y-1/2 h-2 rounded-full transition-colors ${
+                                className={`absolute top-1/2 -translate-y-1/2 h-2 rounded-[2px] transition-colors ${
                                   isSelectedSpan
                                     ? 'bg-[#8B5CF6]/70 ring-1 ring-[#F8FAFC]/50'
                                     : isWave
@@ -1163,7 +1168,7 @@ export const TimelineBar: React.FC = () => {
                             );
                           })}
 
-                          {/* Draggable Starlight Amber (#FBBF24) Diamond Keyframe Markers */}
+                          {/* Draggable Starlight Amber (#FBBF24) Diamond Keyframe Markers (18px hit target) */}
                           {sorted.map((kf) => {
                             const leftPct =
                               durationFrames > 1 ? (kf.frame / (durationFrames - 1)) * 100 : 0;
@@ -1177,6 +1182,7 @@ export const TimelineBar: React.FC = () => {
                               <button
                                 key={kf.id}
                                 type="button"
+                                data-testid="keyframe-hit-target"
                                 aria-label={`${PROPERTY_META[prop].label} keyframe at frame ${kf.frame}`}
                                 title={`${PROPERTY_META[prop].label}: ${kf.value} @ F ${kf.frame} (Drag to retime · Double-click for Graph)`}
                                 style={{ left: `${leftPct}%` }}
@@ -1227,15 +1233,17 @@ export const TimelineBar: React.FC = () => {
                                     keyframeId: kf.id,
                                   });
                                 }}
-                                className="absolute top-1/2 -translate-x-1/2 -translate-y-1/2 w-5 h-5 flex items-center justify-center cursor-ew-resize touch-none z-10 group"
+                                className="absolute top-1/2 -translate-x-1/2 -translate-y-1/2 min-w-[26px] min-h-[26px] w-7 h-7 flex items-center justify-center cursor-ew-resize touch-none z-10 group"
                               >
-                                <span
-                                  className={`block w-2.5 h-2.5 rotate-45 transition-transform ${
-                                    isSelected
-                                      ? 'bg-[#FBBF24] ring-2 ring-[#F8FAFC] scale-125'
-                                      : 'bg-[#FBBF24] border border-[#0B0F19] group-hover:scale-115'
-                                  }`}
-                                />
+                                <span className="w-[18px] h-[18px] flex items-center justify-center rounded-[2px]">
+                                  <span
+                                    className={`block w-3 h-3 rotate-45 transition-transform ${
+                                      isSelected
+                                        ? 'bg-[#FBBF24] ring-2 ring-[#F8FAFC] scale-125'
+                                        : 'bg-[#FBBF24] border border-[#070A10] group-hover:scale-115'
+                                    }`}
+                                  />
+                                </span>
                               </button>
                             );
                           })}
@@ -1249,12 +1257,31 @@ export const TimelineBar: React.FC = () => {
               </div>
             )}
 
-            {/* Full-Height Vibrant Electric Purple (#8B5CF6) Playhead Needle */}
+            {/* Full-Height Vibrant Electric Purple (#8B5CF6) Playhead Needle with Adjacent + KEYFRAME Thumb Button */}
             <div
               style={{ left: `${progressPct}%` }}
               className="pointer-events-none absolute top-0 bottom-0 -translate-x-1/2 flex flex-col items-center z-20"
             >
-              <div className="w-3 h-2.5 rounded-b-sm bg-[#8B5CF6] shadow-md shadow-[#8B5CF6]/50" />
+              <div className="relative flex items-center">
+                <div className="w-3.5 h-3 rounded-[2px] bg-[#8B5CF6] border border-[#F8FAFC]/60 shadow-md shadow-[#8B5CF6]/50" />
+                {selectedLayer && (
+                  <button
+                    type="button"
+                    onPointerDown={(e) => e.stopPropagation()}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleQuickAddKeyframe();
+                    }}
+                    title="Quick + Keyframe at Playhead"
+                    aria-label="Quick add keyframe beside playhead"
+                    className={`pointer-events-auto absolute top-0 ${
+                      progressPct > 82 ? 'right-4' : 'left-4'
+                    } h-5 px-1.5 rounded-[2px] bg-[#0D121D]/95 hover:bg-[#FBBF24]/25 border border-[#FBBF24] font-mono text-[9px] font-bold text-[#FBBF24] flex items-center gap-0.5 whitespace-nowrap shadow-md`}
+                  >
+                    <span>+KEY</span>
+                  </button>
+                )}
+              </div>
               <div className="w-0.5 flex-1 bg-[#8B5CF6]" />
             </div>
           </div>

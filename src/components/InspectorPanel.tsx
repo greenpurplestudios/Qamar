@@ -51,91 +51,187 @@ interface StepperRowProps {
   value: number;
   unit?: string;
   step?: number;
+  min?: number;
+  max?: number;
   disabled?: boolean;
   keyframeState?: 'none' | 'animated' | 'active';
   onToggleKeyframe?: () => void;
   onChange: (next: number) => void;
 }
 
+/**
+ * Full-width horizontal Drag-Scrub Value Bar:
+ * - Drag left/right anywhere across the bar to scrub values smoothly
+ * - Tap the bar (or input) to type exact numbers
+ * - Includes fine - / + step buttons and keyframe diamond toggle
+ */
 const NumericStepper: React.FC<StepperRowProps> = ({
   id,
   label,
   value,
   unit = '',
   step = 1,
+  min = -4000,
+  max = 4000,
   disabled,
   keyframeState = 'none',
   onToggleKeyframe,
   onChange,
 }) => {
+  const inputRef = React.useRef<HTMLInputElement | null>(null);
+  const scrubRef = React.useRef<{
+    pointerId: number;
+    startX: number;
+    startValue: number;
+    moved: boolean;
+  } | null>(null);
+  const [isScrubbing, setIsScrubbing] = useState(false);
+
+  const clampVal = (v: number) => Math.max(min, Math.min(max, roundTo(v, 2)));
+  const fillPct = Math.max(
+    4,
+    Math.min(100, ((value - min) / Math.max(1, max - min)) * 100)
+  );
+
   return (
-    <div className="flex items-center justify-between gap-1.5">
-      <div className="flex items-center gap-1 min-w-0">
-        {onToggleKeyframe && (
+    <div
+      className="w-full flex items-center gap-1.5"
+      data-testid={`scrub-value-bar-${id}`}
+    >
+      {onToggleKeyframe && (
+        <button
+          type="button"
+          disabled={disabled}
+          onClick={onToggleKeyframe}
+          aria-label={`Toggle ${label} keyframe`}
+          title={`Toggle ${label} keyframe at current frame`}
+          className={`min-w-[38px] min-h-[42px] flex items-center justify-center rounded-[2px] border transition-colors shrink-0 ${
+            keyframeState === 'active'
+              ? 'text-[#FBBF24] bg-[#FBBF24]/15 border-[#FBBF24]'
+              : keyframeState === 'animated'
+              ? 'text-[#FBBF24]/70 bg-[#070A10] border-[#222C40] hover:text-[#FBBF24] hover:border-[#FBBF24]'
+              : 'text-[#94A3B8]/60 bg-[#070A10] border-[#222C40] hover:text-[#FBBF24]'
+          }`}
+        >
+          <Diamond
+            className={`w-3.5 h-3.5 ${keyframeState === 'active' ? 'fill-[#FBBF24]' : ''}`}
+          />
+        </button>
+      )}
+
+      {/* Full-Width Horizontal Drag-Scrub Surface */}
+      <div
+        onPointerDown={(e) => {
+          if (disabled) return;
+          const target = e.target as HTMLElement;
+          if (target.tagName === 'BUTTON' || target.closest('button')) return;
+          if (target.tagName === 'INPUT' && document.activeElement === target) return;
+
+          e.currentTarget.setPointerCapture(e.pointerId);
+          scrubRef.current = {
+            pointerId: e.pointerId,
+            startX: e.clientX,
+            startValue: Number.isFinite(value) ? value : 0,
+            moved: false,
+          };
+        }}
+        onPointerMove={(e) => {
+          const st = scrubRef.current;
+          if (!st || st.pointerId !== e.pointerId || disabled) return;
+          const dx = e.clientX - st.startX;
+          if (!st.moved && Math.abs(dx) > 4) {
+            st.moved = true;
+            setIsScrubbing(true);
+            if (document.activeElement === inputRef.current) {
+              inputRef.current?.blur();
+            }
+          }
+          if (st.moved) {
+            const deltaSteps = Math.round(dx / 3);
+            onChange(clampVal(st.startValue + deltaSteps * step));
+          }
+        }}
+        onPointerUp={(e) => {
+          const st = scrubRef.current;
+          if (!st || st.pointerId !== e.pointerId) return;
+          const wasMoved = st.moved;
+          scrubRef.current = null;
+          setIsScrubbing(false);
+          if (!wasMoved && !disabled) {
+            inputRef.current?.focus();
+            inputRef.current?.select();
+          }
+        }}
+        onPointerCancel={() => {
+          scrubRef.current = null;
+          setIsScrubbing(false);
+        }}
+        className={`relative flex-1 min-w-0 min-h-[42px] px-2.5 rounded-[2px] bg-[#070A10] border transition-colors flex items-center justify-between gap-2 cursor-ew-resize touch-none select-none overflow-hidden ${
+          isScrubbing
+            ? 'border-[#8B5CF6] bg-[#141C2B]/70'
+            : 'border-[#222C40] hover:border-[#8B5CF6]/60'
+        }`}
+      >
+        {/* Subtle bottom horizontal scrub fill bar */}
+        <div
+          style={{ width: `${fillPct}%` }}
+          className="pointer-events-none absolute bottom-0 left-0 h-[2px] bg-[#8B5CF6]/70 transition-all duration-75"
+        />
+
+        <div className="flex items-center gap-1.5 min-w-0">
+          <label
+            htmlFor={id}
+            className="text-xs font-medium text-[#F8FAFC] truncate cursor-ew-resize"
+          >
+            {label}
+          </label>
+          <span className="font-mono text-[9px] uppercase tracking-wider text-[#94A3B8] px-1 py-0.5 rounded-[2px] bg-[#141C2B] border border-[#222C40] shrink-0">
+            ‹ Scrub ›
+          </span>
+        </div>
+
+        <div className="flex items-center gap-1 shrink-0">
           <button
             type="button"
             disabled={disabled}
-            onClick={onToggleKeyframe}
-            aria-label={`Toggle ${label} keyframe`}
-            title={`Toggle ${label} keyframe at current frame`}
-            className={`w-6 h-6 flex items-center justify-center rounded-md transition-colors shrink-0 ${
-              keyframeState === 'active'
-                ? 'text-[#FBBF24] bg-[#FBBF24]/15'
-                : keyframeState === 'animated'
-                ? 'text-[#FBBF24]/60 hover:text-[#FBBF24]'
-                : 'text-[#94A3B8]/50 hover:text-[#FBBF24]'
-            }`}
+            onClick={() => onChange(clampVal(value - step))}
+            aria-label={`Decrease ${label}`}
+            className="min-h-[30px] min-w-[28px] flex items-center justify-center rounded-[2px] bg-[#141C2B] border border-[#222C40] text-[#F8FAFC] hover:border-[#8B5CF6] disabled:opacity-40 transition-colors"
           >
-            <Diamond
-              className={`w-3 h-3 ${keyframeState === 'active' ? 'fill-[#FBBF24]' : ''}`}
-            />
+            <Minus className="w-3 h-3" />
           </button>
-        )}
-        <label htmlFor={id} className="text-xs text-[#94A3B8] truncate">
-          {label}
-        </label>
-      </div>
 
-      <div className="flex items-center gap-1 shrink-0">
-        <button
-          type="button"
-          disabled={disabled}
-          onClick={() => onChange(roundTo(value - step, 2))}
-          aria-label={`Decrease ${label}`}
-          className="min-h-[34px] min-w-[32px] flex items-center justify-center rounded-lg bg-[#1C253B] border border-[#2A3654] text-[#F8FAFC] hover:border-[#8B5CF6] disabled:opacity-40 transition-colors"
-        >
-          <Minus className="w-3.5 h-3.5" />
-        </button>
+          <div className="relative flex items-center">
+            <input
+              ref={inputRef}
+              id={id}
+              type="number"
+              disabled={disabled}
+              value={Number.isFinite(value) ? roundTo(value, 1) : 0}
+              step={step}
+              onChange={(e) => {
+                const parsed = Number(e.target.value);
+                if (Number.isFinite(parsed)) onChange(parsed);
+              }}
+              className="w-[78px] h-[30px] px-1.5 pr-5 rounded-[2px] bg-[#0D121D] border border-[#222C40] font-mono text-xs text-right text-[#F8FAFC] focus:outline-none focus:border-[#8B5CF6] disabled:opacity-40"
+            />
+            {unit && (
+              <span className="pointer-events-none absolute right-1.5 text-[10px] font-mono text-[#94A3B8]">
+                {unit}
+              </span>
+            )}
+          </div>
 
-        <div className="relative flex items-center">
-          <input
-            id={id}
-            type="number"
+          <button
+            type="button"
             disabled={disabled}
-            value={Number.isFinite(value) ? roundTo(value, 1) : 0}
-            step={step}
-            onChange={(e) => {
-              const parsed = Number(e.target.value);
-              if (Number.isFinite(parsed)) onChange(parsed);
-            }}
-            className="w-[86px] h-[34px] px-2 pr-6 rounded-lg bg-[#0B0F19] border border-[#2A3654] font-mono text-xs text-right text-[#F8FAFC] focus:outline-none focus:border-[#8B5CF6] disabled:opacity-40"
-          />
-          {unit && (
-            <span className="pointer-events-none absolute right-2 text-[10px] font-mono text-[#94A3B8]">
-              {unit}
-            </span>
-          )}
+            onClick={() => onChange(clampVal(value + step))}
+            aria-label={`Increase ${label}`}
+            className="min-h-[30px] min-w-[28px] flex items-center justify-center rounded-[2px] bg-[#141C2B] border border-[#222C40] text-[#F8FAFC] hover:border-[#8B5CF6] disabled:opacity-40 transition-colors"
+          >
+            <Plus className="w-3 h-3" />
+          </button>
         </div>
-
-        <button
-          type="button"
-          disabled={disabled}
-          onClick={() => onChange(roundTo(value + step, 2))}
-          aria-label={`Increase ${label}`}
-          className="min-h-[34px] min-w-[32px] flex items-center justify-center rounded-lg bg-[#1C253B] border border-[#2A3654] text-[#F8FAFC] hover:border-[#8B5CF6] disabled:opacity-40 transition-colors"
-        >
-          <Plus className="w-3.5 h-3.5" />
-        </button>
       </div>
     </div>
   );
@@ -169,7 +265,7 @@ const QamarSliderRow: React.FC<SliderRowProps> = ({
       <label htmlFor={id} className="text-[#94A3B8]">
         {label}
       </label>
-      <span className="font-mono text-[11px] text-[#F8FAFC] px-2 py-0.5 rounded-md bg-[#0B0F19] border border-[#2A3654]">
+      <span className="font-mono text-[11px] text-[#F8FAFC] px-2 py-0.5 rounded-[2px] bg-[#070A10] border border-[#222C40]">
         {displayValue}
       </span>
     </div>
@@ -196,6 +292,10 @@ export const InspectorPanel: React.FC = () => {
   const setBrushOpacity = useToolStore((s) => s.setBrushOpacity);
   const lockUniformScale = useToolStore((s) => s.lockUniformScale);
   const setLockUniformScale = useToolStore((s) => s.setLockUniformScale);
+  const activeTab = useToolStore((s) => s.inspectorTab);
+  const setActiveTab = useToolStore((s) => s.setInspectorTab);
+  const showCanvasNudgePad = useToolStore((s) => s.showCanvasNudgePad);
+  const toggleCanvasNudgePad = useToolStore((s) => s.toggleCanvasNudgePad);
 
   const activeProject = useProjectStore((s) => s.activeProject);
   const compositionStack = useProjectStore((s) => s.compositionStack);
@@ -221,7 +321,6 @@ export const InspectorPanel: React.FC = () => {
   const currentFrame = useTimelineStore((s) => s.currentFrame);
   const openGraphEditor = useTimelineStore((s) => s.openGraphEditor);
 
-  const [activeTab, setActiveTab] = useState<'transform' | 'effects' | 'style'>('transform');
   const [effectsSection, setEffectsSection] = useState<'shaders' | 'motion'>('shaders');
   const [nudgeStep, setNudgeStep] = useState<1 | 10>(1);
 
@@ -253,7 +352,7 @@ export const InspectorPanel: React.FC = () => {
     return (
       <div
         key={mod.id}
-        className="rounded-xl bg-[#1C253B] border border-[#2A3654] p-3 space-y-3"
+        className="rounded-[2px] bg-[#141C2B] border border-[#222C40] p-3 space-y-3"
       >
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
@@ -270,10 +369,10 @@ export const InspectorPanel: React.FC = () => {
               }
               aria-pressed={mod.enabled}
               aria-label={`Toggle ${title}`}
-              className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border transition-colors ${
+              className={`px-2 py-0.5 rounded-[2px] text-[10px] font-semibold border transition-colors ${
                 mod.enabled
                   ? 'bg-[#34D399]/18 border-[#34D399] text-[#34D399]'
-                  : 'bg-[#0B0F19] border-[#2A3654] text-[#94A3B8]'
+                  : 'bg-[#070A10] border-[#222C40] text-[#94A3B8]'
               }`}
             >
               {mod.enabled ? 'On' : 'Off'}
@@ -282,7 +381,7 @@ export const InspectorPanel: React.FC = () => {
               type="button"
               onClick={() => removeMotionModifier(layer.id, mod.id)}
               aria-label={`Remove ${title}`}
-              className="w-7 h-7 flex items-center justify-center rounded-lg text-[#94A3B8] hover:text-[#FB7185] hover:bg-[#131A2A]"
+              className="w-7 h-7 flex items-center justify-center rounded-[2px] border border-transparent hover:border-[#222C40] text-[#94A3B8] hover:text-[#FB7185] hover:bg-[#0D121D]"
             >
               <Trash2 className="w-3.5 h-3.5" />
             </button>
@@ -342,13 +441,13 @@ export const InspectorPanel: React.FC = () => {
           <div className="space-y-2.5">
             <div className="flex items-center justify-between text-xs">
               <span className="text-[#94A3B8]">Axis</span>
-              <div className="flex items-center gap-1 bg-[#0B0F19] p-0.5 rounded-lg border border-[#2A3654]">
+              <div className="flex items-center gap-1 bg-[#070A10] p-0.5 rounded-[2px] border border-[#222C40]">
                 {(['y', 'x', 'both'] as const).map((axis) => (
                   <button
                     key={axis}
                     type="button"
                     onClick={() => updateMotionModifier(layer.id, mod.id, { axis }, true)}
-                    className={`px-2 py-0.5 rounded-md font-mono text-[11px] uppercase transition-colors ${
+                    className={`px-2 py-0.5 rounded-[2px] font-mono text-[11px] uppercase transition-colors ${
                       mod.axis === axis
                         ? 'bg-[#8B5CF6] text-[#F8FAFC]'
                         : 'text-[#94A3B8] hover:text-[#F8FAFC]'
@@ -446,7 +545,7 @@ export const InspectorPanel: React.FC = () => {
       <div
         key={fx.id}
         data-testid={`shader-card-${fx.type}`}
-        className="rounded-xl bg-[#1C253B] border border-[#2A3654] p-3 space-y-3"
+        className="rounded-[2px] bg-[#141C2B] border border-[#222C40] p-3 space-y-3"
       >
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
@@ -467,10 +566,10 @@ export const InspectorPanel: React.FC = () => {
               }
               aria-pressed={fx.enabled}
               aria-label={`Toggle ${meta.label}`}
-              className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border transition-colors ${
+              className={`px-2 py-0.5 rounded-[2px] text-[10px] font-semibold border transition-colors ${
                 fx.enabled
                   ? 'bg-[#34D399]/18 border-[#34D399] text-[#34D399]'
-                  : 'bg-[#0B0F19] border-[#2A3654] text-[#94A3B8]'
+                  : 'bg-[#070A10] border-[#222C40] text-[#94A3B8]'
               }`}
             >
               {fx.enabled ? 'On' : 'Off'}
@@ -479,7 +578,7 @@ export const InspectorPanel: React.FC = () => {
               type="button"
               onClick={() => removeShaderEffect(layer.id, fx.id)}
               aria-label={`Remove ${meta.label}`}
-              className="w-7 h-7 flex items-center justify-center rounded-lg text-[#94A3B8] hover:text-[#FB7185] hover:bg-[#131A2A]"
+              className="w-7 h-7 flex items-center justify-center rounded-[2px] border border-transparent hover:border-[#222C40] text-[#94A3B8] hover:text-[#FB7185] hover:bg-[#0D121D]"
             >
               <Trash2 className="w-3.5 h-3.5" />
             </button>
@@ -491,7 +590,7 @@ export const InspectorPanel: React.FC = () => {
           <div className="space-y-1.5">
             <div className="flex items-center justify-between">
               <span className="text-xs text-[#94A3B8]">Glow Color</span>
-              <label className="flex items-center gap-1.5 px-2 py-0.5 rounded-lg bg-[#0B0F19] border border-[#2A3654] cursor-pointer">
+              <label className="flex items-center gap-1.5 px-2 py-0.5 rounded-[2px] bg-[#070A10] border border-[#222C40] cursor-pointer">
                 <input
                   type="color"
                   aria-label={`${meta.label} color`}
@@ -513,10 +612,10 @@ export const InspectorPanel: React.FC = () => {
                   type="button"
                   aria-label={`Set glow color ${sw}`}
                   onClick={() => updateShaderEffect(layer.id, fx.id, { color: sw }, true)}
-                  className={`h-5 rounded-md border transition-transform ${
+                  className={`h-5 rounded-[2px] border transition-transform ${
                     (fx.color ?? '').toLowerCase() === sw.toLowerCase()
                       ? 'border-[#F8FAFC] scale-105'
-                      : 'border-[#2A3654]'
+                      : 'border-[#222C40]'
                   }`}
                   style={{ backgroundColor: sw }}
                 />
@@ -550,7 +649,7 @@ export const InspectorPanel: React.FC = () => {
                       }
                       aria-label={`Toggle ${meta.label} ${spec.label} keyframe`}
                       title={`Keyframe ${spec.label} at F ${currentFrame}`}
-                      className={`w-5 h-5 flex items-center justify-center rounded transition-colors shrink-0 ${
+                      className={`w-5 h-5 flex items-center justify-center rounded-[2px] transition-colors shrink-0 ${
                         hasKeyHere
                           ? 'text-[#FBBF24] bg-[#FBBF24]/15'
                           : hasAny
@@ -587,12 +686,12 @@ export const InspectorPanel: React.FC = () => {
                         }}
                         aria-label={`Edit ${spec.label} easing curve`}
                         title="Open Wave/Bounce Graph Editor"
-                        className="h-5 px-1.5 rounded bg-[#8B5CF6]/20 hover:bg-[#8B5CF6] text-[10px] text-[#C4B5FD] hover:text-[#F8FAFC] transition-colors"
+                        className="h-5 px-1.5 rounded-[2px] bg-[#8B5CF6]/20 hover:bg-[#8B5CF6] border border-[#8B5CF6]/40 text-[10px] text-[#C4B5FD] hover:text-[#F8FAFC] transition-colors"
                       >
                         Curve
                       </button>
                     )}
-                    <span className="font-mono text-[11px] text-[#F8FAFC] px-1.5 py-0.5 rounded-md bg-[#0B0F19] border border-[#2A3654]">
+                    <span className="font-mono text-[11px] text-[#F8FAFC] px-1.5 py-0.5 rounded-[2px] bg-[#070A10] border border-[#222C40]">
                       {formatted}
                       {spec.unit}
                     </span>
@@ -626,12 +725,12 @@ export const InspectorPanel: React.FC = () => {
 
   return (
     <div
-      className="flex flex-col h-full min-h-0"
+      className="flex flex-col h-full min-h-0 bg-[#0D121D]"
       data-testid="inspector-panel"
     >
       {/* Inspector Tab Bar */}
       <div
-        className="flex items-center gap-1 p-2 border-b border-[#2A3654] bg-[#131A2A] shrink-0"
+        className="flex items-center gap-1 p-2 border-b border-[#222C40] bg-[#141C2B] shrink-0"
         role="tablist"
         aria-label="Inspector sections"
       >
@@ -640,10 +739,10 @@ export const InspectorPanel: React.FC = () => {
           role="tab"
           aria-selected={activeTab === 'transform'}
           onClick={() => setActiveTab('transform')}
-          className={`flex-1 min-h-[34px] px-2 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-all ${
+          className={`flex-1 min-h-[34px] px-2 rounded-[2px] border text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-all ${
             activeTab === 'transform'
-              ? 'bg-[#8B5CF6] text-[#F8FAFC] qamar-active-glow'
-              : 'text-[#94A3B8] hover:text-[#F8FAFC] hover:bg-[#1C253B]'
+              ? 'bg-[#8B5CF6] border-[#8B5CF6] text-[#F8FAFC] qamar-active-glow'
+              : 'bg-[#0D121D] border-[#222C40] text-[#94A3B8] hover:text-[#F8FAFC] hover:bg-[#141C2B]'
           }`}
         >
           <Sliders className="w-3.5 h-3.5" />
@@ -655,16 +754,16 @@ export const InspectorPanel: React.FC = () => {
           role="tab"
           aria-selected={activeTab === 'effects'}
           onClick={() => setActiveTab('effects')}
-          className={`flex-1 min-h-[34px] px-2 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-all ${
+          className={`flex-1 min-h-[34px] px-2 rounded-[2px] border text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-all ${
             activeTab === 'effects'
-              ? 'bg-[#8B5CF6] text-[#F8FAFC] qamar-active-glow'
-              : 'text-[#94A3B8] hover:text-[#F8FAFC] hover:bg-[#1C253B]'
+              ? 'bg-[#8B5CF6] border-[#8B5CF6] text-[#F8FAFC] qamar-active-glow'
+              : 'bg-[#0D121D] border-[#222C40] text-[#94A3B8] hover:text-[#F8FAFC] hover:bg-[#141C2B]'
           }`}
         >
           <Sparkles className="w-3.5 h-3.5" />
           Effects
           {totalEffectsCount > 0 && (
-            <span className="font-mono text-[10px] px-1 rounded bg-[#0B0F19]/40">
+            <span className="font-mono text-[10px] px-1 rounded-[2px] bg-[#070A10]/40">
               {totalEffectsCount}
             </span>
           )}
@@ -675,10 +774,10 @@ export const InspectorPanel: React.FC = () => {
           role="tab"
           aria-selected={activeTab === 'style'}
           onClick={() => setActiveTab('style')}
-          className={`flex-1 min-h-[34px] px-2 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-all ${
+          className={`flex-1 min-h-[34px] px-2 rounded-[2px] border text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-all ${
             activeTab === 'style'
-              ? 'bg-[#8B5CF6] text-[#F8FAFC] qamar-active-glow'
-              : 'text-[#94A3B8] hover:text-[#F8FAFC] hover:bg-[#1C253B]'
+              ? 'bg-[#8B5CF6] border-[#8B5CF6] text-[#F8FAFC] qamar-active-glow'
+              : 'bg-[#0D121D] border-[#222C40] text-[#94A3B8] hover:text-[#F8FAFC] hover:bg-[#141C2B]'
           }`}
         >
           {layer?.type === 'text' ? (
@@ -696,10 +795,10 @@ export const InspectorPanel: React.FC = () => {
       </div>
 
       {/* Scrollable Inspector Body */}
-      <div className="flex-1 min-h-0 overflow-y-auto divide-y divide-[#2A3654]">
+      <div className="flex-1 min-h-0 overflow-y-auto divide-y divide-[#222C40]">
         {/* Brush / Eraser Settings Section (shown whenever Brush/Eraser tool is active) */}
         {isBrushMode && (
-          <section className="p-4 space-y-3.5 bg-[#131A2A]">
+          <section className="p-4 space-y-3.5 bg-[#0D121D]">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 {activeTool === 'brush' ? (
@@ -723,10 +822,10 @@ export const InspectorPanel: React.FC = () => {
                     )
                   }
                   aria-pressed={layer.alphaLock}
-                  className={`min-h-[30px] px-2.5 rounded-lg border text-xs font-medium transition-colors ${
+                  className={`min-h-[30px] px-2.5 rounded-[2px] border text-xs font-medium transition-colors ${
                     layer.alphaLock
                       ? 'bg-[#34D399]/20 border-[#34D399] text-[#34D399]'
-                      : 'bg-[#1C253B] border-[#2A3654] text-[#94A3B8]'
+                      : 'bg-[#141C2B] border-[#222C40] text-[#94A3B8]'
                   }`}
                 >
                   Alpha Lock {layer.alphaLock ? 'On' : 'Off'}
@@ -735,7 +834,7 @@ export const InspectorPanel: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => addPaintLayer()}
-                  className="min-h-[30px] px-2.5 rounded-lg bg-[#1C253B] border border-[#2A3654] hover:border-[#8B5CF6] text-xs font-medium text-[#F8FAFC]"
+                  className="min-h-[30px] px-2.5 rounded-[2px] bg-[#141C2B] border border-[#222C40] hover:border-[#8B5CF6] text-xs font-medium text-[#F8FAFC]"
                 >
                   + Paint Layer
                 </button>
@@ -746,7 +845,7 @@ export const InspectorPanel: React.FC = () => {
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
                   <span className="text-xs text-[#94A3B8]">Color</span>
-                  <label className="flex items-center gap-2 px-2 py-1 rounded-lg bg-[#0B0F19] border border-[#2A3654] cursor-pointer">
+                  <label className="flex items-center gap-2 px-2 py-1 rounded-[2px] bg-[#070A10] border border-[#222C40] cursor-pointer">
                     <input
                       type="color"
                       aria-label="Brush color picker"
@@ -766,10 +865,10 @@ export const InspectorPanel: React.FC = () => {
                       type="button"
                       aria-label={`Select brush color ${swatch}`}
                       onClick={() => setBrushColor(swatch)}
-                      className={`h-8 rounded-lg border-2 transition-transform ${
+                      className={`h-8 rounded-[2px] border transition-transform ${
                         brush.color.toLowerCase() === swatch.toLowerCase()
                           ? 'border-[#8B5CF6] scale-105'
-                          : 'border-[#2A3654]'
+                          : 'border-[#222C40]'
                       }`}
                       style={{ backgroundColor: swatch }}
                     />
@@ -824,34 +923,48 @@ export const InspectorPanel: React.FC = () => {
             ) : (
               <>
                 {/* Precision 1px Nudge Pad */}
-                <div className="rounded-xl bg-[#0B0F19] border border-[#2A3654] p-3">
-                  <div className="flex items-center justify-between mb-2.5">
+                <div className="rounded-[2px] bg-[#070A10] border border-[#222C40] p-3">
+                  <div className="flex items-center justify-between gap-1.5 mb-2.5">
                     <span className="text-xs font-medium text-[#94A3B8]">
                       Precision Nudge Pad
                     </span>
-                    <div className="flex items-center gap-1 bg-[#131A2A] p-0.5 rounded-lg border border-[#2A3654]">
+                    <div className="flex items-center gap-1">
                       <button
                         type="button"
-                        onClick={() => setNudgeStep(1)}
-                        className={`px-2 py-0.5 rounded-md font-mono text-[11px] transition-colors ${
-                          nudgeStep === 1
-                            ? 'bg-[#8B5CF6] text-[#F8FAFC]'
-                            : 'text-[#94A3B8] hover:text-[#F8FAFC]'
+                        onClick={toggleCanvasNudgePad}
+                        aria-pressed={showCanvasNudgePad}
+                        className={`px-2 py-0.5 rounded-[2px] font-mono text-[10px] border transition-colors ${
+                          showCanvasNudgePad
+                            ? 'bg-[#8B5CF6]/20 border-[#8B5CF6] text-[#F8FAFC]'
+                            : 'bg-[#0D121D] border-[#222C40] text-[#94A3B8] hover:text-[#F8FAFC]'
                         }`}
                       >
-                        1px
+                        {showCanvasNudgePad ? 'On Canvas' : 'Pin Corner'}
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => setNudgeStep(10)}
-                        className={`px-2 py-0.5 rounded-md font-mono text-[11px] transition-colors ${
-                          nudgeStep === 10
-                            ? 'bg-[#8B5CF6] text-[#F8FAFC]'
-                            : 'text-[#94A3B8] hover:text-[#F8FAFC]'
-                        }`}
-                      >
-                        10px
-                      </button>
+                      <div className="flex items-center gap-1 bg-[#0D121D] p-0.5 rounded-[2px] border border-[#222C40]">
+                        <button
+                          type="button"
+                          onClick={() => setNudgeStep(1)}
+                          className={`px-2 py-0.5 rounded-[2px] font-mono text-[11px] transition-colors ${
+                            nudgeStep === 1
+                              ? 'bg-[#8B5CF6] text-[#F8FAFC]'
+                              : 'text-[#94A3B8] hover:text-[#F8FAFC]'
+                          }`}
+                        >
+                          1px
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setNudgeStep(10)}
+                          className={`px-2 py-0.5 rounded-[2px] font-mono text-[11px] transition-colors ${
+                            nudgeStep === 10
+                              ? 'bg-[#8B5CF6] text-[#F8FAFC]'
+                              : 'text-[#94A3B8] hover:text-[#F8FAFC]'
+                          }`}
+                        >
+                          10px
+                        </button>
+                      </div>
                     </div>
                   </div>
 
@@ -862,7 +975,7 @@ export const InspectorPanel: React.FC = () => {
                       disabled={layer.locked}
                       onClick={() => nudgeSelectedLayer(0, -nudgeStep)}
                       aria-label={`Nudge up ${nudgeStep}px`}
-                      className="min-h-[42px] flex items-center justify-center rounded-xl bg-[#1C253B] hover:bg-[#8B5CF6] border border-[#2A3654] text-[#F8FAFC] disabled:opacity-40 transition-colors"
+                      className="min-h-[42px] flex items-center justify-center rounded-[2px] bg-[#141C2B] hover:bg-[#8B5CF6] border border-[#222C40] text-[#F8FAFC] disabled:opacity-40 transition-colors"
                     >
                       <ChevronUp className="w-5 h-5" />
                     </button>
@@ -873,7 +986,7 @@ export const InspectorPanel: React.FC = () => {
                       disabled={layer.locked}
                       onClick={() => nudgeSelectedLayer(-nudgeStep, 0)}
                       aria-label={`Nudge left ${nudgeStep}px`}
-                      className="min-h-[42px] flex items-center justify-center rounded-xl bg-[#1C253B] hover:bg-[#8B5CF6] border border-[#2A3654] text-[#F8FAFC] disabled:opacity-40 transition-colors"
+                      className="min-h-[42px] flex items-center justify-center rounded-[2px] bg-[#141C2B] hover:bg-[#8B5CF6] border border-[#222C40] text-[#F8FAFC] disabled:opacity-40 transition-colors"
                     >
                       <ChevronLeft className="w-5 h-5" />
                     </button>
@@ -896,7 +1009,7 @@ export const InspectorPanel: React.FC = () => {
                       }
                       aria-label="Reset layer transform"
                       title="Reset layer transform"
-                      className="min-h-[42px] flex items-center justify-center rounded-xl bg-[#131A2A] hover:bg-[#1C253B] border border-[#2A3654] text-[#94A3B8] hover:text-[#F8FAFC] disabled:opacity-40 transition-colors"
+                      className="min-h-[42px] flex items-center justify-center rounded-[2px] bg-[#0D121D] hover:bg-[#141C2B] border border-[#222C40] text-[#94A3B8] hover:text-[#F8FAFC] disabled:opacity-40 transition-colors"
                     >
                       <RotateCcw className="w-4 h-4" />
                     </button>
@@ -905,7 +1018,7 @@ export const InspectorPanel: React.FC = () => {
                       disabled={layer.locked}
                       onClick={() => nudgeSelectedLayer(nudgeStep, 0)}
                       aria-label={`Nudge right ${nudgeStep}px`}
-                      className="min-h-[42px] flex items-center justify-center rounded-xl bg-[#1C253B] hover:bg-[#8B5CF6] border border-[#2A3654] text-[#F8FAFC] disabled:opacity-40 transition-colors"
+                      className="min-h-[42px] flex items-center justify-center rounded-[2px] bg-[#141C2B] hover:bg-[#8B5CF6] border border-[#222C40] text-[#F8FAFC] disabled:opacity-40 transition-colors"
                     >
                       <ChevronRight className="w-5 h-5" />
                     </button>
@@ -916,7 +1029,7 @@ export const InspectorPanel: React.FC = () => {
                       disabled={layer.locked}
                       onClick={() => nudgeSelectedLayer(0, nudgeStep)}
                       aria-label={`Nudge down ${nudgeStep}px`}
-                      className="min-h-[42px] flex items-center justify-center rounded-xl bg-[#1C253B] hover:bg-[#8B5CF6] border border-[#2A3654] text-[#F8FAFC] disabled:opacity-40 transition-colors"
+                      className="min-h-[42px] flex items-center justify-center rounded-[2px] bg-[#141C2B] hover:bg-[#8B5CF6] border border-[#222C40] text-[#F8FAFC] disabled:opacity-40 transition-colors"
                     >
                       <ChevronDown className="w-5 h-5" />
                     </button>
@@ -960,7 +1073,7 @@ export const InspectorPanel: React.FC = () => {
                       type="button"
                       onClick={() => setLockUniformScale(!lockUniformScale)}
                       aria-pressed={lockUniformScale}
-                      className="min-h-[30px] px-2 rounded-lg bg-[#1C253B] border border-[#2A3654] text-xs text-[#F8FAFC] inline-flex items-center gap-1.5"
+                      className="min-h-[30px] px-2 rounded-[2px] bg-[#141C2B] border border-[#222C40] text-xs text-[#F8FAFC] inline-flex items-center gap-1.5"
                     >
                       {lockUniformScale ? (
                         <>
@@ -1041,7 +1154,7 @@ export const InspectorPanel: React.FC = () => {
                 </div>
 
                 {/* Anchor / Pivot Controls */}
-                <div className="pt-3 border-t border-[#2A3654] space-y-2.5">
+                <div className="pt-3 border-t border-[#222C40] space-y-2.5">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-1.5 text-xs font-medium text-[#F8FAFC]">
                       <Crosshair className="w-3.5 h-3.5 text-[#FBBF24]" />
@@ -1121,13 +1234,13 @@ export const InspectorPanel: React.FC = () => {
             </div>
 
             {/* Sub-Tab Segmented Switch: Shaders (WebGL) vs Motion */}
-            <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-[#0B0F19] border border-[#2A3654]">
+            <div className="grid grid-cols-2 gap-1 p-1 rounded-[2px] bg-[#070A10] border border-[#222C40]">
               <button
                 type="button"
                 onClick={() => setEffectsSection('shaders')}
-                className={`min-h-[32px] px-2 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors ${
+                className={`min-h-[32px] px-2 rounded-[2px] text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors ${
                   effectsSection === 'shaders'
-                    ? 'bg-[#1C253B] text-[#34D399] border border-[#34D399]/45'
+                    ? 'bg-[#141C2B] text-[#34D399] border border-[#34D399]/45'
                     : 'text-[#94A3B8] hover:text-[#F8FAFC]'
                 }`}
               >
@@ -1142,9 +1255,9 @@ export const InspectorPanel: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setEffectsSection('motion')}
-                className={`min-h-[32px] px-2 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors ${
+                className={`min-h-[32px] px-2 rounded-[2px] text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors ${
                   effectsSection === 'motion'
-                    ? 'bg-[#1C253B] text-[#C4B5FD] border border-[#8B5CF6]/50'
+                    ? 'bg-[#141C2B] text-[#C4B5FD] border border-[#8B5CF6]/50'
                     : 'text-[#94A3B8] hover:text-[#F8FAFC]'
                 }`}
               >
@@ -1171,10 +1284,10 @@ export const InspectorPanel: React.FC = () => {
                       type="button"
                       onClick={() => addShaderEffect(layer.id, meta.type)}
                       aria-label={`Add ${meta.label} shader`}
-                      className="min-h-[42px] px-2.5 py-1.5 rounded-xl bg-[#1C253B] hover:bg-[#8B5CF6]/20 border border-[#2A3654] hover:border-[#8B5CF6] text-left transition-colors flex flex-col justify-center"
+                      className="min-h-[42px] px-2.5 py-1.5 rounded-[2px] bg-[#141C2B] hover:bg-[#8B5CF6]/20 border border-[#222C40] hover:border-[#8B5CF6] text-left transition-colors flex flex-col justify-center"
                     >
                       <span className="text-[11px] font-semibold text-[#F8FAFC] leading-tight truncate">
-                        + {meta.shortLabel}
+                        + {meta.catalogLabel}
                       </span>
                       <span className="text-[10px] text-[#94A3B8] leading-tight truncate">
                         {meta.shortTag}
@@ -1184,7 +1297,7 @@ export const InspectorPanel: React.FC = () => {
                 </div>
 
                 {(layer.effects?.length ?? 0) === 0 ? (
-                  <div className="rounded-xl bg-[#0B0F19] border border-[#2A3654] p-4 text-center text-xs text-[#94A3B8]">
+                  <div className="rounded-[2px] bg-[#070A10] border border-[#222C40] p-4 text-center text-xs text-[#94A3B8]">
                     No WebGL shaders on this layer yet. Tap any shader above — every parameter can be keyframed on the timeline with Wave/Bounce curves.
                   </div>
                 ) : (
@@ -1199,7 +1312,7 @@ export const InspectorPanel: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => addMotionModifier(layer.id, 'swing')}
-                    className="min-h-[38px] px-3 rounded-xl bg-[#1C253B] hover:bg-[#8B5CF6]/20 border border-[#2A3654] hover:border-[#8B5CF6] text-xs font-medium text-[#F8FAFC] flex items-center justify-between transition-colors"
+                    className="min-h-[38px] px-3 rounded-[2px] bg-[#141C2B] hover:bg-[#8B5CF6]/20 border border-[#222C40] hover:border-[#8B5CF6] text-xs font-medium text-[#F8FAFC] flex items-center justify-between transition-colors"
                   >
                     <span>+ Swing / Pendulum</span>
                     <span className="text-[10px] text-[#94A3B8]">Hair / Arms</span>
@@ -1207,7 +1320,7 @@ export const InspectorPanel: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => addMotionModifier(layer.id, 'oscillate')}
-                    className="min-h-[38px] px-3 rounded-xl bg-[#1C253B] hover:bg-[#8B5CF6]/20 border border-[#2A3654] hover:border-[#8B5CF6] text-xs font-medium text-[#F8FAFC] flex items-center justify-between transition-colors"
+                    className="min-h-[38px] px-3 rounded-[2px] bg-[#141C2B] hover:bg-[#8B5CF6]/20 border border-[#222C40] hover:border-[#8B5CF6] text-xs font-medium text-[#F8FAFC] flex items-center justify-between transition-colors"
                   >
                     <span>+ Oscillate / Float</span>
                     <span className="text-[10px] text-[#94A3B8]">Bobbing</span>
@@ -1215,7 +1328,7 @@ export const InspectorPanel: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => addMotionModifier(layer.id, 'wiggle')}
-                    className="min-h-[38px] px-3 rounded-xl bg-[#1C253B] hover:bg-[#8B5CF6]/20 border border-[#2A3654] hover:border-[#8B5CF6] text-xs font-medium text-[#F8FAFC] flex items-center justify-between transition-colors"
+                    className="min-h-[38px] px-3 rounded-[2px] bg-[#141C2B] hover:bg-[#8B5CF6]/20 border border-[#222C40] hover:border-[#8B5CF6] text-xs font-medium text-[#F8FAFC] flex items-center justify-between transition-colors"
                   >
                     <span>+ Wiggle / Shake</span>
                     <span className="text-[10px] text-[#94A3B8]">Camera / Impact</span>
@@ -1223,7 +1336,7 @@ export const InspectorPanel: React.FC = () => {
                 </div>
 
                 {(layer.modifiers?.length ?? 0) === 0 ? (
-                  <div className="rounded-xl bg-[#0B0F19] border border-[#2A3654] p-4 text-center text-xs text-[#94A3B8]">
+                  <div className="rounded-[2px] bg-[#070A10] border border-[#222C40] p-4 text-center text-xs text-[#94A3B8]">
                     No procedural modifiers on this layer yet. Add Swing, Oscillate, or Wiggle above — they stack non-destructively over your keyframes.
                   </div>
                 ) : (
@@ -1271,7 +1384,7 @@ export const InspectorPanel: React.FC = () => {
                       updateTextStyle(layer.id, { content: e.target.value }, false)
                     }
                     onFocus={() => pushHistorySnapshot('Edit Text Content')}
-                    className="w-full px-3 py-2 rounded-xl bg-[#0B0F19] border border-[#2A3654] text-sm text-[#F8FAFC] focus:outline-none focus:border-[#8B5CF6] resize-none"
+                    className="w-full px-3 py-2 rounded-[2px] bg-[#070A10] border border-[#222C40] text-sm text-[#F8FAFC] focus:outline-none focus:border-[#8B5CF6] resize-none"
                     style={{ fontFamily: textStyle.fontFamily }}
                   />
                 </div>
@@ -1287,7 +1400,7 @@ export const InspectorPanel: React.FC = () => {
                     onChange={(e) =>
                       updateTextStyle(layer.id, { fontFamily: e.target.value }, true)
                     }
-                    className="w-full h-9 px-2.5 rounded-lg bg-[#0B0F19] border border-[#2A3654] text-xs text-[#F8FAFC] focus:outline-none focus:border-[#8B5CF6]"
+                    className="w-full h-9 px-2.5 rounded-[2px] bg-[#070A10] border border-[#222C40] text-xs text-[#F8FAFC] focus:outline-none focus:border-[#8B5CF6]"
                   >
                     {QAMAR_FONTS.map((f) => (
                       <option key={f.id} value={f.family}>
@@ -1301,13 +1414,13 @@ export const InspectorPanel: React.FC = () => {
                 <div className="grid grid-cols-2 gap-2">
                   <div className="space-y-1">
                     <span className="text-xs text-[#94A3B8]">Weight</span>
-                    <div className="flex items-center gap-1 bg-[#0B0F19] p-0.5 rounded-lg border border-[#2A3654]">
+                    <div className="flex items-center gap-1 bg-[#070A10] p-0.5 rounded-[2px] border border-[#222C40]">
                       {([400, 600, 700] as const).map((w) => (
                         <button
                           key={w}
                           type="button"
                           onClick={() => updateTextStyle(layer.id, { fontWeight: w }, true)}
-                          className={`flex-1 py-1 rounded-md text-[11px] font-mono transition-colors ${
+                          className={`flex-1 py-1 rounded-[2px] text-[11px] font-mono transition-colors ${
                             textStyle.fontWeight === w
                               ? 'bg-[#8B5CF6] text-[#F8FAFC]'
                               : 'text-[#94A3B8] hover:text-[#F8FAFC]'
@@ -1321,7 +1434,7 @@ export const InspectorPanel: React.FC = () => {
 
                   <div className="space-y-1">
                     <span className="text-xs text-[#94A3B8]">Alignment</span>
-                    <div className="flex items-center gap-1 bg-[#0B0F19] p-0.5 rounded-lg border border-[#2A3654]">
+                    <div className="flex items-center gap-1 bg-[#070A10] p-0.5 rounded-[2px] border border-[#222C40]">
                       {(
                         [
                           { id: 'left', icon: <AlignLeft className="w-3.5 h-3.5" /> },
@@ -1334,7 +1447,7 @@ export const InspectorPanel: React.FC = () => {
                           type="button"
                           aria-label={`Align ${opt.id}`}
                           onClick={() => updateTextStyle(layer.id, { align: opt.id }, true)}
-                          className={`flex-1 py-1 rounded-md flex items-center justify-center transition-colors ${
+                          className={`flex-1 py-1 rounded-[2px] flex items-center justify-center transition-colors ${
                             textStyle.align === opt.id
                               ? 'bg-[#8B5CF6] text-[#F8FAFC]'
                               : 'text-[#94A3B8] hover:text-[#F8FAFC]'
@@ -1385,12 +1498,12 @@ export const InspectorPanel: React.FC = () => {
                 </div>
 
                 {/* Fill & Outline */}
-                <div className="pt-3 border-t border-[#2A3654] space-y-3">
+                <div className="pt-3 border-t border-[#222C40] space-y-3">
                   <div className="flex items-center justify-between">
                     <label htmlFor="text-fill-color" className="text-xs text-[#94A3B8]">
                       Fill Color
                     </label>
-                    <label className="flex items-center gap-2 px-2 py-1 rounded-lg bg-[#0B0F19] border border-[#2A3654] cursor-pointer">
+                    <label className="flex items-center gap-2 px-2 py-1 rounded-[2px] bg-[#070A10] border border-[#222C40] cursor-pointer">
                       <input
                         id="text-fill-color"
                         type="color"
@@ -1410,7 +1523,7 @@ export const InspectorPanel: React.FC = () => {
                     <label htmlFor="text-stroke-color" className="text-xs text-[#94A3B8]">
                       Outline Color
                     </label>
-                    <label className="flex items-center gap-2 px-2 py-1 rounded-lg bg-[#0B0F19] border border-[#2A3654] cursor-pointer">
+                    <label className="flex items-center gap-2 px-2 py-1 rounded-[2px] bg-[#070A10] border border-[#222C40] cursor-pointer">
                       <input
                         id="text-stroke-color"
                         type="color"
@@ -1440,7 +1553,7 @@ export const InspectorPanel: React.FC = () => {
                 </div>
 
                 {/* Drop Shadow */}
-                <div className="pt-3 border-t border-[#2A3654] space-y-3">
+                <div className="pt-3 border-t border-[#222C40] space-y-3">
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-medium text-[#F8FAFC]">Drop Shadow</span>
                     <button
@@ -1453,10 +1566,10 @@ export const InspectorPanel: React.FC = () => {
                         )
                       }
                       aria-pressed={textStyle.shadowEnabled}
-                      className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold border transition-colors ${
+                      className={`px-2.5 py-0.5 rounded-[2px] text-[11px] font-semibold border transition-colors ${
                         textStyle.shadowEnabled
                           ? 'bg-[#34D399]/18 border-[#34D399] text-[#34D399]'
-                          : 'bg-[#0B0F19] border-[#2A3654] text-[#94A3B8]'
+                          : 'bg-[#070A10] border-[#222C40] text-[#94A3B8]'
                       }`}
                     >
                       {textStyle.shadowEnabled ? 'On' : 'Off'}
@@ -1469,7 +1582,7 @@ export const InspectorPanel: React.FC = () => {
                         <label htmlFor="text-shadow-color" className="text-xs text-[#94A3B8]">
                           Shadow Color
                         </label>
-                        <label className="flex items-center gap-2 px-2 py-1 rounded-lg bg-[#0B0F19] border border-[#2A3654] cursor-pointer">
+                        <label className="flex items-center gap-2 px-2 py-1 rounded-[2px] bg-[#070A10] border border-[#222C40] cursor-pointer">
                           <input
                             id="text-shadow-color"
                             type="color"
@@ -1522,7 +1635,7 @@ export const InspectorPanel: React.FC = () => {
                   <label htmlFor="shape-fill-color" className="text-xs text-[#94A3B8]">
                     Fill Color
                   </label>
-                  <label className="flex items-center gap-2 px-2 py-1 rounded-lg bg-[#0B0F19] border border-[#2A3654] cursor-pointer">
+                  <label className="flex items-center gap-2 px-2 py-1 rounded-[2px] bg-[#070A10] border border-[#222C40] cursor-pointer">
                     <input
                       id="shape-fill-color"
                       type="color"
@@ -1551,14 +1664,14 @@ export const InspectorPanel: React.FC = () => {
                 />
               </div>
             ) : (
-              <div className="rounded-xl bg-[#0B0F19] border border-[#2A3654] p-4 text-center space-y-3">
+              <div className="rounded-[2px] bg-[#070A10] border border-[#222C40] p-4 text-center space-y-3">
                 <p className="text-xs text-[#94A3B8]">
                   Select a Text or Shape layer to customize style options, or create a new Text layer.
                 </p>
                 <button
                   type="button"
                   onClick={() => addTextLayer()}
-                  className="min-h-[38px] px-3.5 rounded-xl bg-[#8B5CF6] hover:bg-[#7C3AED] text-xs font-semibold text-[#F8FAFC] inline-flex items-center gap-1.5"
+                  className="min-h-[38px] px-3.5 rounded-[2px] bg-[#8B5CF6] hover:bg-[#7C3AED] border border-[#A78BFA]/40 text-xs font-semibold text-[#F8FAFC] inline-flex items-center gap-1.5"
                 >
                   <Type className="w-3.5 h-3.5" />
                   Add Text Layer

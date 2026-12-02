@@ -25,7 +25,7 @@ const PRESETS: ResolutionPreset[] = [
 
 const FPS_OPTIONS: FrameRate[] = [24, 30, 60];
 
-const BG_SWATCHES = ['#0B0F19', '#131A2A', '#1C253B', '#000000', '#F8FAFC'];
+const BG_SWATCHES = ['#070A10', '#0D121D', '#141C2B', '#000000', '#F8FAFC'];
 
 export const NewProjectModal: React.FC<NewProjectModalProps> = ({
   open,
@@ -38,7 +38,7 @@ export const NewProjectModal: React.FC<NewProjectModalProps> = ({
   const [height, setHeight] = useState(1080);
   const [fps, setFps] = useState<FrameRate>(30);
   const [transparentBackground, setTransparentBackground] = useState(true);
-  const [backgroundColor, setBackgroundColor] = useState('#0B0F19');
+  const [backgroundColor, setBackgroundColor] = useState('#070A10');
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -90,13 +90,13 @@ export const NewProjectModal: React.FC<NewProjectModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#070A10]/80 backdrop-blur-sm p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="new-project-modal-title"
     >
-      <div className="w-full max-w-lg rounded-2xl bg-[#1C253B] border border-[#2A3654] shadow-2xl overflow-hidden">
-        <div className="flex items-center justify-between px-6 py-4 border-b border-[#2A3654] bg-[#131A2A]">
+      <div className="w-full max-w-lg rounded-[2px] bg-[#0D121D] border border-[#222C40] shadow-2xl overflow-hidden">
+        <div className="flex items-center justify-between px-6 py-4 border-b border-[#222C40] bg-[#141C2B]">
           <h2
             id="new-project-modal-title"
             className="font-display text-lg font-semibold text-[#F8FAFC]"
@@ -107,7 +107,7 @@ export const NewProjectModal: React.FC<NewProjectModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Close new project modal"
-            className="min-h-[44px] min-w-[44px] -mr-2 flex items-center justify-center rounded-xl text-[#94A3B8] hover:text-[#F8FAFC] hover:bg-[#1C253B] transition-colors"
+            className="min-h-[44px] min-w-[44px] -mr-2 flex items-center justify-center rounded-[2px] border border-transparent hover:border-[#222C40] text-[#94A3B8] hover:text-[#F8FAFC] hover:bg-[#0D121D] transition-colors"
           >
             <X className="w-5 h-5" />
           </button>
@@ -131,7 +131,7 @@ export const NewProjectModal: React.FC<NewProjectModalProps> = ({
                 if (error) setError(null);
               }}
               placeholder="e.g. Crescent Walk Cycle"
-              className="w-full h-11 px-3.5 rounded-xl bg-[#131A2A] border border-[#2A3654] text-[#F8FAFC] placeholder-[#94A3B8]/60 focus:outline-none focus:border-[#8B5CF6] transition-colors"
+              className="w-full h-11 px-3.5 rounded-[2px] bg-[#070A10] border border-[#222C40] text-[#F8FAFC] placeholder-[#94A3B8]/60 focus:outline-none focus:border-[#8B5CF6] transition-colors"
             />
           </div>
 
@@ -148,10 +148,10 @@ export const NewProjectModal: React.FC<NewProjectModalProps> = ({
                     key={preset.id}
                     type="button"
                     onClick={() => handleSelectPreset(preset)}
-                    className={`min-h-[54px] px-3.5 py-2.5 rounded-xl border text-left transition-colors ${
+                    className={`min-h-[54px] px-3.5 py-2.5 rounded-[2px] border text-left transition-colors ${
                       active
                         ? 'bg-[#8B5CF6]/18 border-[#8B5CF6] text-[#F8FAFC]'
-                        : 'bg-[#131A2A] border-[#2A3654] text-[#94A3B8] hover:text-[#F8FAFC] hover:border-[#3B4C73]'
+                        : 'bg-[#141C2B] border-[#222C40] text-[#94A3B8] hover:text-[#F8FAFC] hover:border-[#8B5CF6]/60'
                     }`}
                   >
                     <div className="font-mono text-sm font-medium text-[#F8FAFC]">
@@ -179,7 +179,7 @@ export const NewProjectModal: React.FC<NewProjectModalProps> = ({
                     max={4096}
                     value={width}
                     onChange={(e) => setWidth(Number(e.target.value))}
-                    className="w-full h-11 px-3 rounded-xl bg-[#131A2A] border border-[#2A3654] font-mono text-sm text-[#F8FAFC] focus:outline-none focus:border-[#8B5CF6]"
+                    className="w-full h-11 px-3 rounded-[2px] bg-[#070A10] border border-[#222C40] font-mono text-sm text-[#F8FAFC] focus:outline-none focus:border-[#8B5CF6]"
                   />
                 </div>
                 <div>
@@ -196,7 +196,7 @@ export const NewProjectModal: React.FC<NewProjectModalProps> = ({
                     max={4096}
                     value={height}
                     onChange={(e) => setHeight(Number(e.target.value))}
-                    className="w-full h-11 px-3 rounded-xl bg-[#131A2A] border border-[#2A3654] font-mono text-sm text-[#F8FAFC] focus:outline-none focus:border-[#8B5CF6]"
+                    className="w-full h-11 px-3 rounded-[2px] bg-[#070A10] border border-[#222C40] font-mono text-sm text-[#F8FAFC] focus:outline-none focus:border-[#8B5CF6]"
                   />
                 </div>
               </div>
@@ -216,10 +216,10 @@ export const NewProjectModal: React.FC<NewProjectModalProps> = ({
                     key={rate}
                     type="button"
                     onClick={() => setFps(rate)}
-                    className={`min-h-[44px] rounded-xl border font-mono text-sm font-medium transition-colors whitespace-nowrap ${
+                    className={`min-h-[44px] rounded-[2px] border font-mono text-sm font-medium transition-colors whitespace-nowrap ${
                       active
                         ? 'bg-[#8B5CF6] border-[#8B5CF6] text-[#F8FAFC]'
-                        : 'bg-[#131A2A] border-[#2A3654] text-[#94A3B8] hover:text-[#F8FAFC]'
+                        : 'bg-[#141C2B] border-[#222C40] text-[#94A3B8] hover:text-[#F8FAFC]'
                     }`}
                   >
                     {rate} FPS
@@ -238,10 +238,10 @@ export const NewProjectModal: React.FC<NewProjectModalProps> = ({
                 role="switch"
                 aria-checked={transparentBackground}
                 onClick={() => setTransparentBackground((v) => !v)}
-                className={`min-h-[36px] px-3 rounded-lg border text-xs font-medium transition-colors whitespace-nowrap ${
+                className={`min-h-[36px] px-3 rounded-[2px] border text-xs font-medium transition-colors whitespace-nowrap ${
                   transparentBackground
                     ? 'bg-[#8B5CF6]/20 border-[#8B5CF6] text-[#F8FAFC]'
-                    : 'bg-[#131A2A] border-[#2A3654] text-[#94A3B8]'
+                    : 'bg-[#141C2B] border-[#222C40] text-[#94A3B8]'
                 }`}
               >
                 {transparentBackground ? 'Transparent Grid: On' : 'Transparent Grid: Off'}
@@ -256,15 +256,15 @@ export const NewProjectModal: React.FC<NewProjectModalProps> = ({
                     type="button"
                     aria-label={`Set background color ${swatch}`}
                     onClick={() => setBackgroundColor(swatch)}
-                    className={`w-10 h-10 rounded-xl border-2 transition-transform ${
+                    className={`w-10 h-10 rounded-[2px] border transition-transform ${
                       backgroundColor.toLowerCase() === swatch.toLowerCase()
                         ? 'border-[#8B5CF6] scale-105'
-                        : 'border-[#2A3654]'
+                        : 'border-[#222C40]'
                     }`}
                     style={{ backgroundColor: swatch }}
                   />
                 ))}
-                <label className="flex items-center gap-2 h-10 px-3 rounded-xl bg-[#131A2A] border border-[#2A3654] cursor-pointer">
+                <label className="flex items-center gap-2 h-10 px-3 rounded-[2px] bg-[#141C2B] border border-[#222C40] cursor-pointer">
                   <input
                     type="color"
                     aria-label="Custom background color"
@@ -278,32 +278,32 @@ export const NewProjectModal: React.FC<NewProjectModalProps> = ({
                 </label>
               </div>
             ) : (
-              <div className="h-11 rounded-xl border border-[#2A3654] qamar-checkerboard flex items-center px-3.5">
+              <div className="h-11 rounded-[2px] border border-[#222C40] qamar-checkerboard flex items-center px-3.5">
                 <span className="text-xs text-[#94A3B8]">
-                  Low-contrast transparency grid (#161B26 / #1E2433)
+                  Low-contrast transparency grid (#0D121D / #141C2B)
                 </span>
               </div>
             )}
           </div>
 
           {error && (
-            <p role="alert" className="text-sm text-[#FB7185] bg-[#FB7185]/10 border border-[#FB7185]/30 rounded-xl px-3.5 py-2.5">
+            <p role="alert" className="text-sm text-[#FB7185] bg-[#FB7185]/10 border border-[#FB7185]/30 rounded-[2px] px-3.5 py-2.5">
               {error}
             </p>
           )}
 
-          <div className="flex items-center justify-end gap-3 pt-2 border-t border-[#2A3654]">
+          <div className="flex items-center justify-end gap-3 pt-2 border-t border-[#222C40]">
             <button
               type="button"
               onClick={onClose}
-              className="min-h-[44px] px-4 rounded-xl border border-[#2A3654] text-sm font-medium text-[#94A3B8] hover:text-[#F8FAFC] hover:bg-[#131A2A] transition-colors whitespace-nowrap"
+              className="min-h-[44px] px-4 rounded-[2px] border border-[#222C40] text-sm font-medium text-[#94A3B8] hover:text-[#F8FAFC] hover:bg-[#141C2B] transition-colors whitespace-nowrap"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={submitting}
-              className="min-h-[44px] px-5 rounded-xl bg-[#8B5CF6] hover:bg-[#7C3AED] disabled:opacity-60 text-sm font-semibold text-[#F8FAFC] transition-colors whitespace-nowrap"
+              className="min-h-[44px] px-5 rounded-[2px] bg-[#8B5CF6] hover:bg-[#7C3AED] border border-[#A78BFA]/40 disabled:opacity-60 text-sm font-semibold text-[#F8FAFC] transition-colors whitespace-nowrap"
             >
               {submitting ? 'Creating...' : 'Create Project'}
             </button>

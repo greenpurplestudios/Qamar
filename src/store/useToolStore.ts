@@ -10,19 +10,29 @@ export const QAMAR_SWATCHES = [
   '#F472B6',
   '#38BDF8',
   '#FB7185',
-  '#1C253B',
-  '#0B0F19',
+  '#141C2B',
+  '#070A10',
 ];
+
+export type InspectorTabType = 'transform' | 'effects' | 'style';
 
 interface ToolStoreState {
   activeTool: ToolType;
   brush: BrushSettings;
   lockUniformScale: boolean;
+  toolRailSide: 'left' | 'right';
+  inspectorTab: InspectorTabType;
+  showCanvasNudgePad: boolean;
   setActiveTool: (tool: ToolType) => void;
   setBrushColor: (color: string) => void;
   setBrushSize: (size: number) => void;
   setBrushOpacity: (opacity: number) => void;
   setLockUniformScale: (locked: boolean) => void;
+  setToolRailSide: (side: 'left' | 'right') => void;
+  toggleToolRailSide: () => void;
+  setInspectorTab: (tab: InspectorTabType) => void;
+  setShowCanvasNudgePad: (show: boolean) => void;
+  toggleCanvasNudgePad: () => void;
 }
 
 export const useToolStore = create<ToolStoreState>((set) => ({
@@ -33,6 +43,9 @@ export const useToolStore = create<ToolStoreState>((set) => ({
     opacity: 1,
   },
   lockUniformScale: true,
+  toolRailSide: 'left',
+  inspectorTab: 'transform',
+  showCanvasNudgePad: false,
   setActiveTool: (activeTool) => set({ activeTool }),
   setBrushColor: (color) =>
     set((state) => ({ brush: { ...state.brush, color } })),
@@ -45,4 +58,13 @@ export const useToolStore = create<ToolStoreState>((set) => ({
       brush: { ...state.brush, opacity: Math.max(0.05, Math.min(1, opacity)) },
     })),
   setLockUniformScale: (lockUniformScale) => set({ lockUniformScale }),
+  setToolRailSide: (toolRailSide) => set({ toolRailSide }),
+  toggleToolRailSide: () =>
+    set((state) => ({
+      toolRailSide: state.toolRailSide === 'left' ? 'right' : 'left',
+    })),
+  setInspectorTab: (inspectorTab) => set({ inspectorTab }),
+  setShowCanvasNudgePad: (showCanvasNudgePad) => set({ showCanvasNudgePad }),
+  toggleCanvasNudgePad: () =>
+    set((state) => ({ showCanvasNudgePad: !state.showCanvasNudgePad })),
 }));

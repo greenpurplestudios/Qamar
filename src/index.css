@@ -2,10 +2,10 @@
 
 @layer base {
   :root {
-    --qamar-canvas: #0B0F19;
-    --qamar-panel: #131A2A;
-    --qamar-elevated: #1C253B;
-    --qamar-border: #2A3654;
+    --qamar-canvas: #070A10;
+    --qamar-panel: #0D121D;
+    --qamar-elevated: #141C2B;
+    --qamar-border: #222C40;
     --qamar-accent: #8B5CF6;
     --qamar-amber: #FBBF24;
     --qamar-mint: #34D399;
@@ -16,15 +16,33 @@
   html,
   body,
   #root {
-    height: 100%;
+    height: 100dvh;
+    min-height: 100dvh;
+    max-height: 100dvh;
     width: 100%;
     margin: 0;
     padding: 0;
-    background-color: #0B0F19;
+    background-color: #070A10;
     color: #F8FAFC;
     font-family: 'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif;
     overscroll-behavior: none;
     -webkit-tap-highlight-color: transparent;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
+  .qamar-safe-area {
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-right: env(safe-area-inset-right, 0px);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    padding-left: env(safe-area-inset-left, 0px);
+  }
+
+  .qamar-gesture-lock {
+    touch-action: none;
+    overscroll-behavior: none;
+    -webkit-user-select: none;
+    user-select: none;
   }
 
   h1,
@@ -40,7 +58,7 @@
   }
 }
 
-/* Custom sleek Moonlit Qamar range sliders with filled purple progress track */
+/* Custom sharp Obsidian Studio range sliders with filled purple progress track */
 input[type='range'].qamar-slider {
   -webkit-appearance: none;
   appearance: none;
@@ -48,11 +66,11 @@ input[type='range'].qamar-slider {
     to right,
     #8B5CF6 0%,
     #8B5CF6 var(--slider-pct, 50%),
-    #2A3654 var(--slider-pct, 50%),
-    #2A3654 100%
+    #222C40 var(--slider-pct, 50%),
+    #222C40 100%
   );
-  height: 6px;
-  border-radius: 9999px;
+  height: 4px;
+  border-radius: 2px;
   outline: none;
   cursor: pointer;
 }
@@ -60,72 +78,72 @@ input[type='range'].qamar-slider {
 input[type='range'].qamar-slider::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
-  width: 17px;
-  height: 17px;
-  border-radius: 9999px;
+  width: 14px;
+  height: 14px;
+  border-radius: 2px;
   background: #8B5CF6;
-  border: 2px solid #F8FAFC;
-  box-shadow: 0 0 0 3px rgba(139, 92, 246, 0.22);
+  border: 1px solid #F8FAFC;
+  box-shadow: 0 0 0 2px rgba(139, 92, 246, 0.22);
   cursor: pointer;
   transition: transform 140ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 140ms ease;
 }
 
 input[type='range'].qamar-slider::-webkit-slider-thumb:hover {
-  box-shadow: 0 0 0 5px rgba(139, 92, 246, 0.32);
+  box-shadow: 0 0 0 4px rgba(139, 92, 246, 0.32);
 }
 
 input[type='range'].qamar-slider::-webkit-slider-thumb:active {
-  transform: scale(1.16);
+  transform: scale(1.12);
 }
 
 input[type='range'].qamar-slider::-moz-range-thumb {
-  width: 17px;
-  height: 17px;
-  border-radius: 9999px;
+  width: 14px;
+  height: 14px;
+  border-radius: 2px;
   background: #8B5CF6;
-  border: 2px solid #F8FAFC;
-  box-shadow: 0 0 0 3px rgba(139, 92, 246, 0.22);
+  border: 1px solid #F8FAFC;
+  box-shadow: 0 0 0 2px rgba(139, 92, 246, 0.22);
   cursor: pointer;
 }
 
-/* Subtle dark scrollbars */
+/* Sharp dark scrollbars */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
 
 ::-webkit-scrollbar-track {
-  background: #131A2A;
+  background: #0D121D;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #2A3654;
-  border-radius: 9999px;
+  background: #222C40;
+  border-radius: 2px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #3B4C73;
+  background: #33415E;
 }
 
 /* Transparency checkerboard helper for color/bg previews */
 .qamar-checkerboard {
-  background-color: #161B26;
+  background-color: #0D121D;
   background-image:
-    linear-gradient(45deg, #1E2433 25%, transparent 25%),
-    linear-gradient(-45deg, #1E2433 25%, transparent 25%),
-    linear-gradient(45deg, transparent 75%, #1E2433 75%),
-    linear-gradient(-45deg, transparent 75%, #1E2433 75%);
+    linear-gradient(45deg, #141C2B 25%, transparent 25%),
+    linear-gradient(-45deg, #141C2B 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, #141C2B 75%),
+    linear-gradient(-45deg, transparent 75%, #141C2B 75%);
   background-size: 16px 16px;
   background-position: 0 0, 0 8px, 8px -8px, -8px 0;
 }
 
-/* Tactile active glow & glass surfaces */
+/* Tactile active glow & workstation header surfaces */
 .qamar-active-glow {
-  box-shadow: 0 0 18px rgba(139, 92, 246, 0.28), inset 0 1px 0 rgba(248, 250, 252, 0.14);
+  box-shadow: 0 0 14px rgba(139, 92, 246, 0.28), inset 0 1px 0 rgba(248, 250, 252, 0.14);
 }
 
 .qamar-glass {
-  background: rgba(19, 26, 42, 0.88);
+  background: #141C2B;
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
 }

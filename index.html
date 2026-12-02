@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-    <meta name="theme-color" content="#0B0F19" />
+    <meta name="theme-color" content="#070A10" />
     <title>Qamar — 2D Motion Graphics &amp; Animation Studio</title>
     <meta name="description" content="Qamar (Built for Maryam) — Local-first 2D motion graphics, keyframe animation, and rigging studio designed for touchscreens." />
     <meta property="og:title" content="Qamar — 2D Motion Graphics &amp; Animation Studio" />
@@ -19,12 +19,17 @@
     <style>
       html,
       body {
-        background-color: #0B0F19;
+        background-color: #070A10;
         color: #F8FAFC;
+        height: 100dvh;
+        width: 100vw;
+        overflow: hidden;
+        overscroll-behavior: none;
+        touch-action: none;
       }
     </style>
   </head>
-  <body class="bg-[#0B0F19] text-[#F8FAFC] antialiased selection:bg-[#8B5CF6]/30 selection:text-[#F8FAFC] overflow-hidden">
+  <body class="bg-[#070A10] text-[#F8FAFC] antialiased selection:bg-[#8B5CF6]/30 selection:text-[#F8FAFC] overflow-hidden overscroll-none">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

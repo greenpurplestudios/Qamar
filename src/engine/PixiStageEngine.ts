@@ -75,6 +75,7 @@ type DragMode =
       alphaLock: boolean;
       mode: 'brush' | 'eraser';
       lastLocal: Point2D;
+      hasDrawn: boolean;
       dirty: boolean;
     };
 
@@ -95,6 +96,8 @@ export interface StageEngineCallbacks {
   enterGroup: (compositionId: string) => void;
   onEditTextLayer: (layerId: string) => void;
   pushHistory: (label: string) => void;
+  onUndo: () => void;
+  onRedo: () => void;
   updateTransform: (layerId: string, patch: Partial<Layer['transform']>) => void;
   repositionAnchor: (layerId: string, anchorX: number, anchorY: number) => void;
   ensureDrawableLayer: () => Layer | null;
@@ -222,6 +225,10 @@ export class PixiStageEngine {
 
   // Pointer / Multi-touch state
   private pointers = new Map<number, Point2D>();
+  private gestureStartPts = new Map<number, Point2D>();
+  private gestureStartTime = 0;
+  private gestureMaxPointers = 0;
+  private gestureMaxTravel = 0;
   private pinchStart: {
     mid: Point2D;
     dist: number;
@@ -268,6 +275,7 @@ export class PixiStageEngine {
     canvas.style.width = '100%';
     canvas.style.height = '100%';
     canvas.style.touchAction = 'none';
+    canvas.style.overscrollBehavior = 'none';
     canvas.dataset.testid = 'qamar-pixi-canvas';
     this.host.appendChild(canvas);
 
@@ -310,7 +318,7 @@ export class PixiStageEngine {
 
         const comp = this.cb.getActiveComposition();
         if (comp && majorResize) {
-          const pad = w < 500 ? 40 : 88;
+          const pad = w < 500 ? 36 : 88;
           const fitZoom = Math.max(
             0.1,
             Math.min(
@@ -408,7 +416,7 @@ export class PixiStageEngine {
     } else {
       const bg = new Graphics();
       bg.rect(0, 0, comp.width, comp.height).fill({
-        color: parseHexColor(project.backgroundColor, 0x0b0f19),
+        color: parseHexColor(project.backgroundColor, 0x070a10),
       });
       this.artboardBgContainer.addChild(bg);
     }
@@ -419,7 +427,7 @@ export class PixiStageEngine {
     this.artboardBorder.clear();
     this.artboardBorder
       .rect(0, 0, comp.width, comp.height)
-      .stroke({ color: 0x2a3654, width: 2, alignment: 0 });
+      .stroke({ color: 0x222c40, width: 2, alignment: 0 });
 
     // 2. Onion Skinning Ghosts (Previous frames in Electric Purple, Next frames in Mint Aurora)
     this.onionSkinContainer.removeChildren();
@@ -754,7 +762,7 @@ export class PixiStageEngine {
           .lineTo(anchor.x, anchor.y)
           .stroke({ color: 0xfbbf24, width: 2, alpha: 0.72 });
         g.circle(parentAnchor.x, parentAnchor.y, 5)
-          .fill({ color: 0x131a2a })
+          .fill({ color: 0x0d121d })
           .stroke({ color: 0xfbbf24, width: 2 });
       }
     }
@@ -783,7 +791,7 @@ export class PixiStageEngine {
         .lineTo(rotHandle.x, rotHandle.y)
         .stroke({ color: 0x8b5cf6, width: 2 });
       g.circle(rotHandle.x, rotHandle.y, 8)
-        .fill({ color: 0x131a2a })
+        .fill({ color: 0x0d121d })
         .stroke({ color: 0x8b5cf6, width: 2.5 });
 
       const handleSize = 11;
@@ -793,7 +801,7 @@ export class PixiStageEngine {
           pt.y - handleSize / 2,
           handleSize,
           handleSize,
-          3
+          2
         )
           .fill({ color: 0xf8fafc })
           .stroke({ color: 0x8b5cf6, width: 2 });
@@ -806,7 +814,7 @@ export class PixiStageEngine {
     const pivotColor = isAnchorTool ? 0xfbbf24 : 0x8b5cf6;
 
     g.circle(anchor.x, anchor.y, ringRadius)
-      .fill({ color: 0x0b0f19, alpha: 0.75 })
+      .fill({ color: 0x070a10, alpha: 0.75 })
       .stroke({ color: pivotColor, width: 2.2 });
     g.moveTo(anchor.x - crossLen, anchor.y)
       .lineTo(anchor.x + crossLen, anchor.y)
@@ -857,7 +865,7 @@ export class PixiStageEngine {
         thumb.height = 200;
         const ctx = thumb.getContext('2d');
         if (!ctx) return;
-        ctx.fillStyle = '#0B0F19';
+        ctx.fillStyle = '#070A10';
         ctx.fillRect(0, 0, thumb.width, thumb.height);
         const scale = Math.min(thumb.width / src.width, thumb.height / src.height);
         const drawW = src.width * scale;
@@ -940,23 +948,51 @@ export class PixiStageEngine {
     });
   };
 
+  /**
+   * Cancels any uncommitted single-pointer stroke or drag when a second finger
+   * touches down so two-finger pinch-zoom / pan / rotate or 2/3-finger tap Undo/Redo
+   * never leaves stray brush marks.
+   */
+  private cancelSinglePointerGesture(): void {
+    if (this.dragMode.kind === 'paint') {
+      const reverted = rasterCache.cancelStroke(this.dragMode.assetId);
+      if (reverted) {
+        this.assetTextures.get(this.dragMode.assetId)?.source.update();
+        this.scheduleRender();
+      }
+    }
+    this.dragMode = { kind: 'none' };
+  }
+
   private onPointerDown = (e: PointerEvent): void => {
     const canvas = this.app?.canvas;
     if (!canvas) return;
     canvas.setPointerCapture(e.pointerId);
 
     const pt = this.getCanvasPoint(e);
+    if (this.pointers.size === 0) {
+      this.gestureStartTime = performance.now();
+      this.gestureMaxPointers = 0;
+      this.gestureMaxTravel = 0;
+      this.gestureStartPts.clear();
+    }
+
     this.pointers.set(e.pointerId, pt);
+    this.gestureStartPts.set(e.pointerId, pt);
+    this.gestureMaxPointers = Math.max(this.gestureMaxPointers, this.pointers.size);
 
     if (this.pointers.size >= 2) {
-      this.finishCurrentDrag();
-      const [p1, p2] = Array.from(this.pointers.values());
-      this.pinchStart = {
-        mid: { x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2 },
-        dist: Math.max(10, Math.hypot(p2.x - p1.x, p2.y - p1.y)),
-        angle: Math.atan2(p2.y - p1.y, p2.x - p1.x) * RAD_TO_DEG,
-        viewport: { ...this.cb.getViewport() },
-      };
+      // Immediately revert any single-pointer stroke so multi-touch never leaves stray marks
+      this.cancelSinglePointerGesture();
+      if (this.pointers.size === 2) {
+        const [p1, p2] = Array.from(this.pointers.values());
+        this.pinchStart = {
+          mid: { x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2 },
+          dist: Math.max(10, Math.hypot(p2.x - p1.x, p2.y - p1.y)),
+          angle: Math.atan2(p2.y - p1.y, p2.x - p1.x) * RAD_TO_DEG,
+          viewport: { ...this.cb.getViewport() },
+        };
+      }
       return;
     }
 
@@ -987,17 +1023,8 @@ export class PixiStageEngine {
       const compPt = screenToComposition(pt, vp, latestComp.width, latestComp.height);
       const localPt = compositionToLayerLocal(compPt, drawable.id, latestEval);
 
-      this.cb.pushHistory(tool === 'brush' ? 'Brush Stroke' : 'Eraser Stroke');
-      const brush = this.cb.getBrush();
-      rasterCache.drawStrokeSegment(drawable.assetId, localPt, localPt, {
-        mode: tool,
-        color: brush.color,
-        size: brush.size,
-        opacity: brush.opacity,
-        alphaLock: drawable.alphaLock,
-      });
-      this.assetTextures.get(drawable.assetId)?.source.update();
-      this.scheduleRender();
+      // Snapshot the raster canvas before drawing so if a 2nd finger lands we can revert cleanly
+      rasterCache.beginStroke(drawable.assetId);
 
       this.dragMode = {
         kind: 'paint',
@@ -1006,7 +1033,8 @@ export class PixiStageEngine {
         alphaLock: drawable.alphaLock,
         mode: tool,
         lastLocal: localPt,
-        dirty: true,
+        hasDrawn: false,
+        dirty: false,
       };
       return;
     }
@@ -1130,7 +1158,16 @@ export class PixiStageEngine {
     const pt = this.getCanvasPoint(e);
     this.pointers.set(e.pointerId, pt);
 
+    const startPt = this.gestureStartPts.get(e.pointerId);
+    if (startPt) {
+      const travel = Math.hypot(pt.x - startPt.x, pt.y - startPt.y);
+      this.gestureMaxTravel = Math.max(this.gestureMaxTravel, travel);
+    }
+
     if (this.pointers.size >= 2 && this.pinchStart) {
+      // Wait for tiny deadzone so a quick 2-finger tap for Undo doesn't jitter viewport
+      if (this.gestureMaxTravel < 6) return;
+
       const [p1, p2] = Array.from(this.pointers.values());
       const curMid = { x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2 };
       const curDist = Math.max(10, Math.hypot(p2.x - p1.x, p2.y - p1.y));
@@ -1158,6 +1195,9 @@ export class PixiStageEngine {
       });
       return;
     }
+
+    // Ignore residual single-pointer movement after a multi-touch gesture started
+    if (this.gestureMaxPointers >= 2) return;
 
     const project = this.cb.getProject();
     const comp = this.cb.getActiveComposition();
@@ -1195,6 +1235,7 @@ export class PixiStageEngine {
         }
       );
       mode.lastLocal = localPt;
+      mode.hasDrawn = true;
       mode.dirty = true;
       this.assetTextures.get(mode.assetId)?.source.update();
       this.scheduleRender();
@@ -1294,18 +1335,55 @@ export class PixiStageEngine {
       this.pinchStart = null;
     }
     if (this.pointers.size === 0) {
-      this.finishCurrentDrag();
+      const elapsed = performance.now() - this.gestureStartTime;
+      if (this.gestureMaxPointers === 2 && elapsed <= 360 && this.gestureMaxTravel <= 22) {
+        this.cancelSinglePointerGesture();
+        this.cb.onUndo();
+      } else if (this.gestureMaxPointers === 3 && elapsed <= 380 && this.gestureMaxTravel <= 26) {
+        this.cancelSinglePointerGesture();
+        this.cb.onRedo();
+      } else if (this.gestureMaxPointers === 1) {
+        // If single-pointer tap with brush/eraser, stamp the dot before committing
+        if (this.dragMode.kind === 'paint' && !this.dragMode.hasDrawn) {
+          const brush = this.cb.getBrush();
+          rasterCache.drawStrokeSegment(
+            this.dragMode.assetId,
+            this.dragMode.lastLocal,
+            this.dragMode.lastLocal,
+            {
+              mode: this.dragMode.mode,
+              color: brush.color,
+              size: brush.size,
+              opacity: brush.opacity,
+              alphaLock: this.dragMode.alphaLock,
+            }
+          );
+          this.dragMode.hasDrawn = true;
+          this.dragMode.dirty = true;
+          this.assetTextures.get(this.dragMode.assetId)?.source.update();
+          this.scheduleRender();
+        }
+        this.finishCurrentDrag();
+      } else {
+        this.cancelSinglePointerGesture();
+      }
+
+      this.gestureMaxPointers = 0;
+      this.gestureMaxTravel = 0;
+      this.gestureStartPts.clear();
     }
   };
 
   private finishCurrentDrag(): void {
     if (this.dragMode.kind === 'paint' && this.dragMode.dirty) {
+      const label = this.dragMode.mode === 'brush' ? 'Brush Stroke' : 'Eraser Stroke';
+      this.cb.pushHistory(label);
       const dataUrl = rasterCache.commitToDataUrl(this.dragMode.assetId);
       if (dataUrl) {
         this.cb.commitRaster(
           this.dragMode.assetId,
           dataUrl,
-          this.dragMode.mode === 'brush' ? 'Brush Stroke' : 'Eraser Stroke'
+          label
         );
       }
     }

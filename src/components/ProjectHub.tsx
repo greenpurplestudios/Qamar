@@ -74,16 +74,16 @@ export const ProjectHub: React.FC = () => {
   };
 
   return (
-    <div className="h-full w-full flex flex-col bg-[#0B0F19] text-[#F8FAFC] overflow-y-auto">
-      {/* Glassmorphic Studio Top Bar with Custom Qamar Logo + Built for Maryam Pill */}
-      <header className="sticky top-0 z-20 flex items-center justify-between gap-4 px-5 sm:px-8 h-16 qamar-glass border-b border-[#2A3654]">
+    <div className="h-full w-full flex flex-col bg-[#070A10] text-[#F8FAFC] overflow-y-auto">
+      {/* Obsidian Studio Top Bar with Custom Qamar Logo + Built for Maryam Tag */}
+      <header className="sticky top-0 z-20 flex items-center justify-between gap-4 px-5 sm:px-8 h-16 bg-[#141C2B] border-b border-[#222C40]">
         <QamarLogo size="md" showSubtitlePill />
 
         <div className="flex items-center gap-2.5 shrink-0">
           <button
             type="button"
             onClick={() => setNewModalOpen(true)}
-            className="min-h-[42px] px-4 rounded-xl bg-[#8B5CF6] hover:bg-[#7C3AED] qamar-active-glow text-sm font-semibold text-[#F8FAFC] inline-flex items-center gap-2 transition-all active:scale-95 whitespace-nowrap shrink-0"
+            className="min-h-[42px] px-4 rounded-[2px] bg-[#8B5CF6] hover:bg-[#7C3AED] border border-[#A78BFA]/40 qamar-active-glow text-sm font-semibold text-[#F8FAFC] inline-flex items-center gap-2 transition-all active:scale-95 whitespace-nowrap shrink-0"
           >
             <Plus className="w-4 h-4" />
             New Project
@@ -102,7 +102,7 @@ export const ProjectHub: React.FC = () => {
 
       <main className="flex-1 w-full max-w-6xl mx-auto px-5 sm:px-8 py-8 sm:py-10">
         {/* Studio Intro */}
-        <section className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-8 border-b border-[#2A3654]">
+        <section className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-8 border-b border-[#222C40]">
           <div>
             <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#F8FAFC] text-balance">
               Qamar Studio
@@ -116,7 +116,7 @@ export const ProjectHub: React.FC = () => {
             <button
               type="button"
               onClick={() => importInputRef.current?.click()}
-              className="min-h-[44px] px-4 rounded-xl bg-[#131A2A] hover:bg-[#1C253B] border border-[#2A3654] hover:border-[#8B5CF6]/60 text-sm font-medium text-[#F8FAFC] inline-flex items-center gap-2 transition-all active:scale-95 whitespace-nowrap"
+              className="min-h-[44px] px-4 rounded-[2px] bg-[#0D121D] hover:bg-[#141C2B] border border-[#222C40] hover:border-[#8B5CF6]/60 text-sm font-medium text-[#F8FAFC] inline-flex items-center gap-2 transition-all active:scale-95 whitespace-nowrap"
             >
               <Upload className="w-4 h-4 text-[#94A3B8]" />
               Import .json
@@ -125,12 +125,12 @@ export const ProjectHub: React.FC = () => {
         </section>
 
         {notice && (
-          <div className="mt-5 flex items-center justify-between gap-4 px-4 py-3 rounded-xl bg-[#1C253B] border border-[#8B5CF6]/50 text-sm text-[#F8FAFC]">
+          <div className="mt-5 flex items-center justify-between gap-4 px-4 py-3 rounded-[2px] bg-[#141C2B] border border-[#8B5CF6]/50 text-sm text-[#F8FAFC]">
             <span>{notice}</span>
             <button
               type="button"
               onClick={clearNotice}
-              className="text-xs font-medium text-[#94A3B8] hover:text-[#F8FAFC] px-2 py-1"
+              className="text-xs font-medium text-[#94A3B8] hover:text-[#F8FAFC] px-2 py-1 rounded-[2px] border border-transparent hover:border-[#222C40]"
             >
               Dismiss
             </button>
@@ -156,18 +156,18 @@ export const ProjectHub: React.FC = () => {
               {[0, 1, 2].map((idx) => (
                 <div
                   key={idx}
-                  className="rounded-2xl bg-[#131A2A] border border-[#2A3654] overflow-hidden animate-pulse"
+                  className="rounded-[2px] bg-[#0D121D] border border-[#222C40] overflow-hidden animate-pulse"
                 >
-                  <div className="h-44 bg-[#1C253B]" />
+                  <div className="h-44 bg-[#141C2B]" />
                   <div className="p-4 space-y-2">
-                    <div className="h-4 w-2/3 bg-[#1C253B] rounded" />
-                    <div className="h-3 w-1/2 bg-[#1C253B] rounded" />
+                    <div className="h-4 w-2/3 bg-[#141C2B] rounded-[2px]" />
+                    <div className="h-3 w-1/2 bg-[#141C2B] rounded-[2px]" />
                   </div>
                 </div>
               ))}
             </div>
           ) : projects.length === 0 ? (
-            <div className="rounded-2xl bg-[#131A2A] border border-[#2A3654] px-6 py-14 text-center">
+            <div className="rounded-[2px] bg-[#0D121D] border border-[#222C40] px-6 py-14 text-center">
               <FolderOpen className="w-10 h-10 text-[#94A3B8] mx-auto mb-3" />
               <h3 className="font-display text-base font-semibold text-[#F8FAFC]">
                 No local projects yet
@@ -178,7 +178,7 @@ export const ProjectHub: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setNewModalOpen(true)}
-                className="mt-5 min-h-[44px] px-5 rounded-xl bg-[#8B5CF6] hover:bg-[#7C3AED] text-sm font-semibold text-[#F8FAFC] inline-flex items-center gap-2 transition-colors"
+                className="mt-5 min-h-[44px] px-5 rounded-[2px] bg-[#8B5CF6] hover:bg-[#7C3AED] border border-[#A78BFA]/40 text-sm font-semibold text-[#F8FAFC] inline-flex items-center gap-2 transition-colors"
               >
                 <Plus className="w-4 h-4" />
                 Create First Project
@@ -191,13 +191,13 @@ export const ProjectHub: React.FC = () => {
                 return (
                   <article
                     key={proj.id}
-                    className="group rounded-2xl bg-[#131A2A] border border-[#2A3654] hover:border-[#8B5CF6]/70 hover:-translate-y-0.5 hover:shadow-xl hover:shadow-[#8B5CF6]/12 transition-all duration-200 overflow-hidden flex flex-col"
+                    className="group rounded-[2px] bg-[#0D121D] border border-[#222C40] hover:border-[#8B5CF6]/70 transition-all duration-150 overflow-hidden flex flex-col"
                   >
                     <button
                       type="button"
                       onClick={() => openProject(proj.id)}
                       aria-label={`Open project ${proj.name}`}
-                      className="relative h-44 w-full overflow-hidden border-b border-[#2A3654] flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8B5CF6]"
+                      className="relative h-44 w-full overflow-hidden border-b border-[#222C40] flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8B5CF6]"
                       style={
                         proj.transparentBackground
                           ? undefined
@@ -208,7 +208,7 @@ export const ProjectHub: React.FC = () => {
                         <img
                           src={proj.thumbnailDataUrl}
                           alt={`${proj.name} preview`}
-                          className="w-full h-full object-contain bg-[#0B0F19] group-hover:scale-[1.02] transition-transform duration-200"
+                          className="w-full h-full object-contain bg-[#070A10] group-hover:scale-[1.02] transition-transform duration-200"
                         />
                       ) : (
                         <div
@@ -266,11 +266,11 @@ export const ProjectHub: React.FC = () => {
                         </div>
                       </div>
 
-                      <div className="flex items-center justify-between pt-2 border-t border-[#2A3654]/70">
+                      <div className="flex items-center justify-between pt-2 border-t border-[#222C40]">
                         <button
                           type="button"
                           onClick={() => openProject(proj.id)}
-                          className="min-h-[40px] px-3.5 rounded-lg bg-[#1C253B] hover:bg-[#8B5CF6] text-xs font-semibold text-[#F8FAFC] transition-colors whitespace-nowrap"
+                          className="min-h-[40px] px-3.5 rounded-[2px] bg-[#141C2B] hover:bg-[#8B5CF6] border border-[#222C40] hover:border-[#8B5CF6] text-xs font-semibold text-[#F8FAFC] transition-colors whitespace-nowrap"
                         >
                           Open Studio
                         </button>
@@ -281,7 +281,7 @@ export const ProjectHub: React.FC = () => {
                             onClick={() => handleExportProject(proj.id, proj.name)}
                             aria-label={`Export ${proj.name} as JSON`}
                             title="Export .json backup"
-                            className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg text-[#94A3B8] hover:text-[#F8FAFC] hover:bg-[#1C253B] transition-colors"
+                            className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-[2px] border border-[#222C40] bg-[#0D121D] text-[#94A3B8] hover:text-[#F8FAFC] hover:bg-[#141C2B] transition-colors"
                           >
                             <Download className="w-4 h-4" />
                           </button>
@@ -290,7 +290,7 @@ export const ProjectHub: React.FC = () => {
                             onClick={() => duplicateSavedProject(proj.id)}
                             aria-label={`Duplicate ${proj.name}`}
                             title="Duplicate project"
-                            className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg text-[#94A3B8] hover:text-[#F8FAFC] hover:bg-[#1C253B] transition-colors"
+                            className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-[2px] border border-[#222C40] bg-[#0D121D] text-[#94A3B8] hover:text-[#F8FAFC] hover:bg-[#141C2B] transition-colors"
                           >
                             <Copy className="w-4 h-4" />
                           </button>
@@ -302,7 +302,7 @@ export const ProjectHub: React.FC = () => {
                                 setConfirmDeleteId(null);
                               }}
                               aria-label={`Confirm delete ${proj.name}`}
-                              className="min-h-[40px] px-2.5 rounded-lg bg-[#FB7185]/20 border border-[#FB7185] text-xs font-semibold text-[#FB7185] whitespace-nowrap"
+                              className="min-h-[40px] px-2.5 rounded-[2px] bg-[#FB7185]/20 border border-[#FB7185] text-xs font-semibold text-[#FB7185] whitespace-nowrap"
                             >
                               Delete?
                             </button>
@@ -312,7 +312,7 @@ export const ProjectHub: React.FC = () => {
                               onClick={() => setConfirmDeleteId(proj.id)}
                               aria-label={`Delete ${proj.name}`}
                               title="Delete project"
-                              className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg text-[#94A3B8] hover:text-[#FB7185] hover:bg-[#1C253B] transition-colors"
+                              className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-[2px] border border-[#222C40] bg-[#0D121D] text-[#94A3B8] hover:text-[#FB7185] hover:bg-[#141C2B] transition-colors"
                             >
                               <Trash2 className="w-4 h-4" />
                             </button>

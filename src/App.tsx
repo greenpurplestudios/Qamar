@@ -45,5 +45,9 @@ export default function App() {
     );
   }
 
-  return activeProject ? <StudioWorkspace /> : <ProjectHub />;
+  return (
+    <div className="h-full w-full bg-[#070A10] text-[#F8FAFC] rounded-[2px] border-0 overflow-hidden">
+      {activeProject ? <StudioWorkspace /> : <ProjectHub />}
+    </div>
+  );
 }

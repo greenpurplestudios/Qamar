@@ -138,11 +138,42 @@ class RasterCache {
     return true;
   }
 
+  private strokeBackups = new Map<string, ImageData>();
+
+  /**
+   * Captures a pre-stroke ImageData snapshot so if a second finger touches down
+   * for a two-finger pinch/rotate/tap gesture, any partial stroke can be cleanly reverted.
+   */
+  public beginStroke(assetId: string): void {
+    const entry = this.entries.get(assetId);
+    if (!entry) return;
+    try {
+      const snap = entry.ctx.getImageData(0, 0, entry.canvas.width, entry.canvas.height);
+      this.strokeBackups.set(assetId, snap);
+    } catch {
+      // Ignore if canvas is empty or tainted
+    }
+  }
+
+  /**
+   * Reverts an uncommitted stroke back to its pre-stroke ImageData buffer.
+   */
+  public cancelStroke(assetId: string): boolean {
+    const entry = this.entries.get(assetId);
+    const snap = this.strokeBackups.get(assetId);
+    this.strokeBackups.delete(assetId);
+    if (!entry || !snap) return false;
+    entry.ctx.putImageData(snap, 0, 0);
+    entry.revision += 1;
+    return true;
+  }
+
   /**
    * Captures the current offscreen canvas as a PNG data URL and marks it synced
    * so updating Zustand does not reload the image unnecessarily.
    */
   public commitToDataUrl(assetId: string): string | null {
+    this.strokeBackups.delete(assetId);
     const entry = this.entries.get(assetId);
     if (!entry) return null;
     const dataUrl = entry.canvas.toDataURL('image/png');
@@ -153,6 +184,7 @@ class RasterCache {
   public clearAll(): void {
     this.entries.clear();
     this.loading.clear();
+    this.strokeBackups.clear();
   }
 }
 
