@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { X } from 'lucide-react';
 import type { FrameRate, NewProjectConfig } from '../types/qamar';
+import { t, useLang } from '../i18n';
 
 interface NewProjectModalProps {
   open: boolean;
@@ -32,6 +33,7 @@ export const NewProjectModal: React.FC<NewProjectModalProps> = ({
   onClose,
   onCreate,
 }) => {
+  const { dir } = useLang();
   const [name, setName] = useState('Untitled Animation');
   const [presetId, setPresetId] = useState('square');
   const [width, setWidth] = useState(1080);
@@ -90,6 +92,7 @@ export const NewProjectModal: React.FC<NewProjectModalProps> = ({
 
   return (
     <div
+      dir={dir}
       className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--bg-app)]/80 backdrop-blur-sm p-4"
       role="dialog"
       aria-modal="true"
@@ -101,12 +104,12 @@ export const NewProjectModal: React.FC<NewProjectModalProps> = ({
             id="new-project-modal-title"
             className="font-display text-lg font-semibold text-[var(--text-main)]"
           >
-            New Project
+            {t("New Project")}
           </h2>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close new project modal"
+            aria-label={t("Close new project modal")}
             className="min-h-[44px] min-w-[44px] -mr-2 flex items-center justify-center rounded-[2px] border border-transparent hover:border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--text-main)] hover:bg-[var(--bg-panel)] transition-colors"
           >
             <X className="w-5 h-5" />
@@ -120,7 +123,7 @@ export const NewProjectModal: React.FC<NewProjectModalProps> = ({
               htmlFor="qamar-project-name"
               className="block text-sm font-medium text-[var(--text-main)] mb-1.5"
             >
-              Project Name
+              {t("Project Name")}
             </label>
             <input
               id="qamar-project-name"
@@ -130,7 +133,7 @@ export const NewProjectModal: React.FC<NewProjectModalProps> = ({
                 setName(e.target.value);
                 if (error) setError(null);
               }}
-              placeholder="e.g. Crescent Walk Cycle"
+              placeholder={t("e.g. Crescent Walk Cycle")}
               className="w-full h-11 px-3.5 rounded-[2px] bg-[var(--bg-app)] border border-[var(--border)] text-[var(--text-main)] placeholder-[var(--text-muted)]/60 focus:outline-none focus:border-[var(--accent)] transition-colors"
             />
           </div>
@@ -138,7 +141,7 @@ export const NewProjectModal: React.FC<NewProjectModalProps> = ({
           {/* Resolution Presets */}
           <div>
             <span className="block text-sm font-medium text-[var(--text-main)] mb-2">
-              Canvas Resolution
+              {t("Canvas Resolution")}
             </span>
             <div className="grid grid-cols-2 gap-2.5">
               {PRESETS.map((preset) => {
@@ -155,7 +158,7 @@ export const NewProjectModal: React.FC<NewProjectModalProps> = ({
                     }`}
                   >
                     <div className="font-mono text-sm font-medium text-[var(--text-main)]">
-                      {preset.label}
+                      {t(preset.label)}
                     </div>
                     <div className="text-xs text-[var(--text-muted)] mt-0.5">{preset.ratio}</div>
                   </button>
@@ -170,7 +173,7 @@ export const NewProjectModal: React.FC<NewProjectModalProps> = ({
                     htmlFor="qamar-custom-width"
                     className="block text-xs text-[var(--text-muted)] mb-1"
                   >
-                    Width (px)
+                    {t("Width (px)")}
                   </label>
                   <input
                     id="qamar-custom-width"
@@ -187,7 +190,7 @@ export const NewProjectModal: React.FC<NewProjectModalProps> = ({
                     htmlFor="qamar-custom-height"
                     className="block text-xs text-[var(--text-muted)] mb-1"
                   >
-                    Height (px)
+                    {t("Height (px)")}
                   </label>
                   <input
                     id="qamar-custom-height"
@@ -206,7 +209,7 @@ export const NewProjectModal: React.FC<NewProjectModalProps> = ({
           {/* Frame Rate */}
           <div>
             <span className="block text-sm font-medium text-[var(--text-main)] mb-2">
-              Frame Rate
+              {t("Frame Rate")}
             </span>
             <div className="grid grid-cols-3 gap-2.5">
               {FPS_OPTIONS.map((rate) => {
@@ -232,7 +235,7 @@ export const NewProjectModal: React.FC<NewProjectModalProps> = ({
           {/* Background Color / Transparent */}
           <div>
             <div className="flex items-center justify-between mb-2">
-              <span className="text-sm font-medium text-[var(--text-main)]">Artboard Background</span>
+              <span className="text-sm font-medium text-[var(--text-main)]">{t("Artboard Background")}</span>
               <button
                 type="button"
                 role="switch"
@@ -244,7 +247,7 @@ export const NewProjectModal: React.FC<NewProjectModalProps> = ({
                     : 'bg-[var(--bg-elevated)] border-[var(--border)] text-[var(--text-muted)]'
                 }`}
               >
-                {transparentBackground ? 'Transparent Grid: On' : 'Transparent Grid: Off'}
+                {transparentBackground ? t('Transparent Grid: On') : t('Transparent Grid: Off')}
               </button>
             </div>
 
@@ -267,7 +270,7 @@ export const NewProjectModal: React.FC<NewProjectModalProps> = ({
                 <label className="flex items-center gap-2 h-10 px-3 rounded-[2px] bg-[var(--bg-elevated)] border border-[var(--border)] cursor-pointer">
                   <input
                     type="color"
-                    aria-label="Custom background color"
+                    aria-label={t("Custom background color")}
                     value={backgroundColor}
                     onChange={(e) => setBackgroundColor(e.target.value)}
                     className="w-6 h-6 bg-transparent border-0 cursor-pointer"
@@ -280,7 +283,7 @@ export const NewProjectModal: React.FC<NewProjectModalProps> = ({
             ) : (
               <div className="h-11 rounded-[2px] border border-[var(--border)] qamar-checkerboard flex items-center px-3.5">
                 <span className="text-xs text-[var(--text-muted)]">
-                  Low-contrast transparency grid (#0D121D / #141C2B)
+                  {t("Low-contrast transparency grid (#0D121D / #141C2B)")}
                 </span>
               </div>
             )}
@@ -298,14 +301,14 @@ export const NewProjectModal: React.FC<NewProjectModalProps> = ({
               onClick={onClose}
               className="min-h-[44px] px-4 rounded-[2px] border border-[var(--border)] text-sm font-medium text-[var(--text-muted)] hover:text-[var(--text-main)] hover:bg-[var(--bg-elevated)] transition-colors whitespace-nowrap"
             >
-              Cancel
+              {t("Cancel")}
             </button>
             <button
               type="submit"
               disabled={submitting}
               className="min-h-[44px] px-5 rounded-[2px] bg-[var(--accent)] hover:bg-[var(--accent-strong)] border border-[var(--accent-soft)]/40 disabled:opacity-60 text-sm font-semibold text-[var(--on-accent)] transition-colors whitespace-nowrap"
             >
-              {submitting ? 'Creating...' : 'Create Project'}
+              {submitting ? t('Creating...') : t('Create Project')}
             </button>
           </div>
         </form>

@@ -20,6 +20,7 @@ import {
 } from '../engine/animationEvaluator';
 import { SHADER_EFFECT_CATALOG } from '../engine/shaderFilters';
 import { roundTo } from '../engine/transformMath';
+import { t, useLang } from '../i18n';
 
 const PROPERTY_LABELS: Record<AnimatableProperty, string> = {
   x: 'Position X',
@@ -71,6 +72,7 @@ function sliderPct(value: number, min: number, max: number): string {
 }
 
 export const GraphEditorModal: React.FC = () => {
+  const { dir } = useLang();
   const graphEditorOpen = useTimelineStore((s) => s.graphEditorOpen);
   const selectedKeyframe = useTimelineStore((s) => s.selectedKeyframe);
   const closeGraphEditor = useTimelineStore((s) => s.closeGraphEditor);
@@ -129,11 +131,11 @@ export const GraphEditorModal: React.FC = () => {
       const paramLabel =
         meta.params.find((p) => p.key === selectedKeyframe.property)?.label ??
         selectedKeyframe.property;
-      displayPropLabel = `${meta.label} · ${paramLabel}`;
+      displayPropLabel = `${t(meta.label)} · ${t(paramLabel)}`;
     } else {
       const prop = selectedKeyframe.property as AnimatableProperty;
       rawTrack = layer.keyframes?.[prop];
-      displayPropLabel = PROPERTY_LABELS[prop] ?? selectedKeyframe.property;
+      displayPropLabel = t(PROPERTY_LABELS[prop] ?? selectedKeyframe.property);
     }
 
     if (!rawTrack || rawTrack.length === 0) return null;
@@ -227,14 +229,14 @@ export const GraphEditorModal: React.FC = () => {
   const handleCopyCurve = () => {
     setCopiedCurve(curve);
     setCopiedFeedback(true);
-    setNotice(`Copied ${curve.kind} curve from ${layer.name}.`);
+    setNotice(t('Copied {kind} curve from {name}.', { kind: curve.kind, name: layer.name }));
     window.setTimeout(() => setCopiedFeedback(false), 1600);
   };
 
   const handlePasteCurve = () => {
     if (!copiedCurve) return;
     applyCurve(structuredClone(copiedCurve), true);
-    setNotice(`Pasted easing curve onto ${layer.name} (${displayPropLabel}).`);
+    setNotice(t('Pasted easing curve onto {name} ({prop}).', { name: layer.name, prop: displayPropLabel }));
   };
 
   const isWaveOrPhysics =
@@ -256,10 +258,11 @@ export const GraphEditorModal: React.FC = () => {
 
   return (
     <div
+      dir={dir}
       className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[var(--bg-app)]/80 backdrop-blur-sm p-0 sm:p-4"
       role="dialog"
       aria-modal="true"
-      aria-label="Easing and Wave Graph Editor"
+      aria-label={t("Easing and Wave Graph Editor")}
       data-testid="graph-editor-modal"
     >
       <div className="w-full sm:max-w-xl max-h-[92vh] overflow-y-auto rounded-[2px] bg-[var(--bg-panel)] border border-[var(--border)] shadow-2xl flex flex-col">
@@ -269,7 +272,7 @@ export const GraphEditorModal: React.FC = () => {
             <div className="flex items-center gap-2">
               <Waves className="w-4 h-4 text-[var(--accent)] shrink-0" />
               <h2 className="font-display text-sm sm:text-base font-bold text-[var(--text-main)] truncate">
-                Easing &amp; Wave Graph Editor
+                {t("Easing & Wave Graph Editor")}
               </h2>
             </div>
             <p className="text-[11px] font-mono text-[var(--text-muted)] mt-0.5 truncate">
@@ -283,7 +286,7 @@ export const GraphEditorModal: React.FC = () => {
             <button
               type="button"
               onClick={handleCopyCurve}
-              aria-label="Copy easing curve"
+              aria-label={t("Copy easing curve")}
               className="min-h-[36px] px-2.5 rounded-[2px] bg-[var(--bg-panel)] hover:bg-[var(--accent)]/20 border border-[var(--border)] hover:border-[var(--accent)] text-xs font-medium text-[var(--text-main)] inline-flex items-center gap-1.5 transition-colors"
             >
               {copiedFeedback ? (
@@ -291,24 +294,24 @@ export const GraphEditorModal: React.FC = () => {
               ) : (
                 <Copy className="w-3.5 h-3.5 text-[var(--text-muted)]" />
               )}
-              <span>{copiedFeedback ? 'Copied' : 'Copy Curve'}</span>
+              <span>{copiedFeedback ? t('Copied') : t('Copy Curve')}</span>
             </button>
 
             <button
               type="button"
               disabled={!copiedCurve}
               onClick={handlePasteCurve}
-              aria-label="Paste easing curve"
+              aria-label={t("Paste easing curve")}
               className="min-h-[36px] px-2.5 rounded-[2px] bg-[var(--bg-panel)] hover:bg-[var(--accent)]/20 border border-[var(--border)] hover:border-[var(--accent)] text-xs font-medium text-[var(--text-main)] inline-flex items-center gap-1.5 disabled:opacity-40 transition-colors"
             >
               <ClipboardPaste className="w-3.5 h-3.5 text-[var(--amber)]" />
-              <span>Paste</span>
+              <span>{t("Paste")}</span>
             </button>
 
             <button
               type="button"
               onClick={closeGraphEditor}
-              aria-label="Close graph editor"
+              aria-label={t("Close graph editor")}
               className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-[2px] border border-[var(--border)] bg-[var(--bg-panel)] text-[var(--text-muted)] hover:text-[var(--text-main)] hover:bg-[var(--bg-elevated)] transition-colors"
             >
               <X className="w-4 h-4" />
@@ -528,7 +531,7 @@ export const GraphEditorModal: React.FC = () => {
               className="w-11 rounded-[2px] bg-[var(--bg-app)] border border-[var(--border)] relative overflow-hidden shrink-0 flex flex-col items-center justify-between py-2"
               aria-hidden="true"
             >
-              <span className="font-mono text-[9px] text-[var(--text-muted)]">END</span>
+              <span className="font-mono text-[9px] text-[var(--text-muted)]">{t("END")}</span>
               <div
                 className="w-5 h-5 rounded-[2px] bg-[var(--accent)] border border-[var(--text-main)] qamar-active-glow absolute left-1/2 -translate-x-1/2"
                 style={{
@@ -551,7 +554,7 @@ export const GraphEditorModal: React.FC = () => {
             <div className="flex items-center justify-between">
               <span className="text-xs font-medium text-[var(--text-muted)] inline-flex items-center gap-1.5">
                 <Activity className="w-3.5 h-3.5 text-[var(--accent)]" />
-                Curve Presets (Bezier &amp; Anime Wave / Bounce)
+                {t("Curve Presets (Bezier & Anime Wave / Bounce)")}
               </span>
               <button
                 type="button"
@@ -559,7 +562,7 @@ export const GraphEditorModal: React.FC = () => {
                 className="text-[11px] text-[var(--text-muted)] hover:text-[var(--text-main)] inline-flex items-center gap-1"
               >
                 <RotateCcw className="w-3 h-3" />
-                Reset
+                {t("Reset")}
               </button>
             </div>
 
@@ -584,7 +587,7 @@ export const GraphEditorModal: React.FC = () => {
                         : 'bg-[var(--bg-elevated)] border-[var(--border)] text-[var(--text-main)]/90 hover:border-[var(--accent)]/70'
                     }`}
                   >
-                    {preset.label}
+                    {t(preset.label)}
                   </button>
                 );
               })}
@@ -598,7 +601,7 @@ export const GraphEditorModal: React.FC = () => {
                     : 'bg-[var(--bg-elevated)] border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--text-main)]'
                 }`}
               >
-                Custom Bezier
+                {t("Custom Bezier")}
               </button>
             </div>
           </div>
@@ -611,7 +614,7 @@ export const GraphEditorModal: React.FC = () => {
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between text-xs">
                     <label htmlFor="curve-freq-slider" className="text-[var(--text-muted)]">
-                      Frequency (Waves)
+                      {t("Frequency (Waves)")}
                     </label>
                     <span className="font-mono text-[11px] text-[var(--text-main)] px-2 py-0.5 rounded-[2px] bg-[var(--bg-elevated)] border border-[var(--border)]">
                       {curve.frequency.toFixed(2)}×
@@ -640,7 +643,7 @@ export const GraphEditorModal: React.FC = () => {
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between text-xs">
                   <label htmlFor="curve-amp-slider" className="text-[var(--text-muted)]">
-                    Amplitude (Bounce Height)
+                    {t("Amplitude (Bounce Height)")}
                   </label>
                   <span className="font-mono text-[11px] text-[var(--text-main)] px-2 py-0.5 rounded-[2px] bg-[var(--bg-elevated)] border border-[var(--border)]">
                     {Math.round(curve.amplitude * 100)}%
@@ -668,7 +671,7 @@ export const GraphEditorModal: React.FC = () => {
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between text-xs">
                   <label htmlFor="curve-damp-slider" className="text-[var(--text-muted)]">
-                    Damping / Decay
+                    {t("Damping / Decay")}
                   </label>
                   <span className="font-mono text-[11px] text-[var(--text-main)] px-2 py-0.5 rounded-[2px] bg-[var(--bg-elevated)] border border-[var(--border)]">
                     {Math.round(curve.damping * 100)}%
@@ -696,7 +699,7 @@ export const GraphEditorModal: React.FC = () => {
 
           {curve.kind === 'cubicBezier' && (
             <div className="rounded-[2px] bg-[var(--bg-app)] border border-[var(--border)] px-3.5 py-2.5 flex items-center justify-between text-xs text-[var(--text-muted)]">
-              <span>Drag the amber &amp; mint handles on the graph to sculpt velocity.</span>
+              <span>{t("Drag the amber & mint handles on the graph to sculpt velocity.")}</span>
               <span className="font-mono text-[var(--text-main)] shrink-0 ml-2">
                 P1({x1},{y1}) · P2({x2},{y2})
               </span>

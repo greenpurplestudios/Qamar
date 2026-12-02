@@ -1,5 +1,7 @@
 import type {
   AnimatableProperty,
+  AudioClip,
+  AudioSource,
   AudioTrack,
   BlendModeType,
   Composition,
@@ -8,6 +10,7 @@ import type {
   FrameRate,
   Keyframe,
   Layer,
+  LayerClip,
   LayerKeyframes,
   LoopMode,
   MotionModifier,
@@ -158,7 +161,7 @@ export function validateProjectObject(obj: Record<string, unknown>): Project {
     rootCompositionId,
     compositions,
     assets,
-    audioTrack: validateAudioTrack(obj.audioTrack),
+    ...validateAudio(obj, fps),
     beatMarkers: validateBeatMarkers(obj.beatMarkers),
     createdAt: Number(obj.createdAt) || now,
     updatedAt: Number(obj.updatedAt) || now,
@@ -419,6 +422,10 @@ function validateShaderEffects(raw: unknown): ShaderEffect[] | undefined {
             : meta.defaultColor
           : undefined,
       keyframes,
+      flowSpeed:
+        Number.isFinite(Number(e.flowSpeed)) && Number(e.flowSpeed) !== 0
+          ? Math.max(-10, Math.min(10, Number(e.flowSpeed)))
+          : undefined,
     });
   });
 
@@ -483,6 +490,129 @@ function validateLayer(rawLayer: unknown, index: number): Layer {
     loopModes: validateLoopModes(l.loopModes),
     inFrame: validateFrameNumber(l.inFrame),
     outFrame: validateFrameNumber(l.outFrame),
+    clips: validateLayerClips(l.clips),
+  };
+}
+
+function validateLayerClips(raw: unknown): LayerClip[] | undefined {
+  if (!Array.isArray(raw) || raw.length === 0) return undefined;
+  const clips: LayerClip[] = [];
+  raw.forEach((item, idx) => {
+    if (!item || typeof item !== 'object') return;
+    const c = item as Record<string, unknown>;
+    if (typeof c.assetId !== 'string' || !c.assetId) return;
+    const start = Math.max(0, Math.round(Number(c.startFrame) || 0));
+    const end = Math.max(start, Math.round(Number(c.endFrame) || start));
+    clips.push({
+      id: typeof c.id === 'string' && c.id ? c.id : `clip_${idx}`,
+      name: typeof c.name === 'string' && c.name ? c.name : `Clip ${idx + 1}`,
+      assetId: c.assetId,
+      startFrame: start,
+      endFrame: end,
+    });
+  });
+  clips.sort((a, b) => a.startFrame - b.startFrame);
+  return clips.length > 0 ? clips : undefined;
+}
+
+function validateAudioSource(id: string, raw: unknown): AudioSource | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const a = raw as Record<string, unknown>;
+  if (typeof a.dataUrl !== 'string' || !a.dataUrl.startsWith('data:')) return null;
+  const peaks = Array.isArray(a.peaks)
+    ? a.peaks
+        .map((n) => Number(n))
+        .filter((n) => Number.isFinite(n))
+        .map((n) => Math.max(0, Math.min(1, n)))
+    : [];
+  return {
+    id: typeof a.id === 'string' && a.id ? a.id : id,
+    name: typeof a.name === 'string' && a.name ? a.name : 'Audio',
+    mimeType: typeof a.mimeType === 'string' && a.mimeType ? a.mimeType : 'audio/mpeg',
+    dataUrl: a.dataUrl,
+    durationSec: Math.max(0, Number(a.durationSec) || 0),
+    peaks,
+    channels: Number.isFinite(Number(a.channels)) ? Math.max(1, Math.round(Number(a.channels))) : undefined,
+  };
+}
+
+function validateAudioClip(raw: unknown, idx: number, sources: Record<string, AudioSource>): AudioClip | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const c = raw as Record<string, unknown>;
+  const sourceId = typeof c.sourceId === 'string' ? c.sourceId : '';
+  const source = sources[sourceId];
+  if (!source) return null;
+  const num = (v: unknown, fallback: number) => (Number.isFinite(Number(v)) ? Number(v) : fallback);
+  const sourceInSec = Math.max(0, Math.min(source.durationSec, num(c.sourceInSec, 0)));
+  const durationSec = Math.max(0.01, Math.min(source.durationSec - sourceInSec || 0.01, num(c.durationSec, source.durationSec)));
+  return {
+    id: typeof c.id === 'string' && c.id ? c.id : `aclip_${idx}`,
+    name: typeof c.name === 'string' && c.name ? c.name : source.name,
+    sourceId,
+    track: Math.max(0, Math.round(num(c.track, 0))),
+    startFrame: Math.max(0, Math.round(num(c.startFrame, 0))),
+    sourceInSec,
+    durationSec,
+    volume: Math.max(0, Math.min(2, num(c.volume, 1))),
+    muted: Boolean(c.muted),
+    solo: Boolean(c.solo),
+    fadeInSec: Math.max(0, num(c.fadeInSec, 0)),
+    fadeOutSec: Math.max(0, num(c.fadeOutSec, 0)),
+  };
+}
+
+/**
+ * Validates multi-track audio and migrates the legacy single `audioTrack` into
+ * one AudioSource + one AudioClip on lane 0.
+ */
+function validateAudio(
+  obj: Record<string, unknown>,
+  _fps: number
+): { audioSources?: Record<string, AudioSource>; audioClips?: AudioClip[] } {
+  const sources: Record<string, AudioSource> = {};
+  if (obj.audioSources && typeof obj.audioSources === 'object' && !Array.isArray(obj.audioSources)) {
+    for (const [id, raw] of Object.entries(obj.audioSources as Record<string, unknown>)) {
+      const src = validateAudioSource(id, raw);
+      if (src) sources[src.id] = src;
+    }
+  }
+  const clips: AudioClip[] = [];
+  if (Array.isArray(obj.audioClips)) {
+    obj.audioClips.forEach((raw, idx) => {
+      const clip = validateAudioClip(raw, idx, sources);
+      if (clip) clips.push(clip);
+    });
+  }
+
+  const legacy = validateAudioTrack(obj.audioTrack);
+  if (legacy && clips.length === 0) {
+    sources[legacy.id] = {
+      id: legacy.id,
+      name: legacy.name,
+      mimeType: legacy.mimeType,
+      dataUrl: legacy.dataUrl,
+      durationSec: legacy.durationSec,
+      peaks: legacy.peaks,
+    };
+    clips.push({
+      id: `aclip_${legacy.id}`,
+      name: legacy.name,
+      sourceId: legacy.id,
+      track: 0,
+      startFrame: legacy.offsetFrames,
+      sourceInSec: 0,
+      durationSec: Math.max(0.01, legacy.durationSec),
+      volume: Math.max(0, Math.min(2, legacy.volume)),
+      muted: legacy.muted,
+      solo: false,
+      fadeInSec: 0,
+      fadeOutSec: 0,
+    });
+  }
+
+  return {
+    audioSources: Object.keys(sources).length > 0 ? sources : undefined,
+    audioClips: clips.length > 0 ? clips : undefined,
   };
 }
 
@@ -520,4 +650,26 @@ export function countAllLayers(project: Project): number {
     count += comp.layers.length;
   }
   return count;
+}
+
+/**
+ * In-place upgrade for projects read straight from IndexedDB (no full validation):
+ * migrates the legacy single `audioTrack` into multi-track `audioSources` / `audioClips`.
+ */
+export function migrateStoredProject(project: Project): Project {
+  if (project.audioTrack && !(project.audioClips && project.audioClips.length > 0)) {
+    const migrated = validateAudio(project as unknown as Record<string, unknown>, project.fps);
+    const { audioTrack: _legacy, ...rest } = project;
+    void _legacy;
+    return { ...rest, ...migrated };
+  }
+  return project;
+}
+
+/** Orders project summaries by a saved custom order; unknown (new) projects come first by recency. */
+export function applyProjectOrder<T extends { id: string; updatedAt: number }>(items: T[], order: string[]): T[] {
+  const pos = new Map(order.map((id, i) => [id, i]));
+  const known = items.filter((p) => pos.has(p.id)).sort((a, b) => pos.get(a.id)! - pos.get(b.id)!);
+  const fresh = items.filter((p) => !pos.has(p.id)).sort((a, b) => b.updatedAt - a.updatedAt);
+  return [...fresh, ...known];
 }

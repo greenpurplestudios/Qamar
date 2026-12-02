@@ -30,6 +30,17 @@ GitHub Pages from `main` via `.github/workflows/deploy.yml`.
 - Section titles: `className="qamar-micro"` (10px, semibold, 0.12em tracking, uppercase).
 - Timecodes/coordinates: `font-mono tabular-nums`. Sliders: `qamar-slider` (2px track, square thumb).
 
+## Localization (EN / AR)
+- Every visible string goes through `t('English text', vars?)` from `src/i18n`; English text is the
+  key, Arabic lives in `src/i18n/translations.ts`. `npm test` fails if a literal `t()` key lacks Arabic.
+- Language persists in `localStorage['qamar.lang']`; App subscribes so the tree re-renders on switch.
+- Put `dir={dir}` (from `useLang()`) on text containers (top bar, sheets, panels, modals). Keep the
+  Pixi canvas and `MotionTimeline` `dir="ltr"` so geometry never mirrors. No letter-spacing in Arabic.
+
+## Brand
+- Logo: `public/logo.png` (transparent) via `QamarLogoMark`; icons `favicon.png`, `icon-192/512.png`,
+  `apple-touch-icon.png`, `manifest.webmanifest`. Reference public files with `import.meta.env.BASE_URL`.
+
 ## Layout (`src/components/StudioWorkspace.tsx`)
 - Root is locked to `100dvh` with `qamar-safe-area` + `qamar-gesture-lock`
   (`touch-action: none`, `overscroll-behavior: none`) — keep it that way.
@@ -52,6 +63,13 @@ GitHub Pages from `main` via `.github/workflows/deploy.yml`.
   eyedropper, fill (flood fill in `rasterCache.floodFill`), hand.
 - Transform math lives in `src/engine/transformMath.ts` and matches Pixi's skew convention.
 - Animation: `src/engine/animationEvaluator.ts` (keyframes, easing presets, loop modes
-  `none|loop|pingpong|oscillate`, layer `inFrame/outFrame`, motion modifiers).
+  `none|loop|pingpong|oscillate`, layer `inFrame/outFrame`, motion modifiers, `getActiveAssetId`
+  for multi-clip `Layer.clips` sequences). Shader `flowSpeed` auto-advances `meta.flowParam`.
+- Audio: `project.audioSources` + `project.audioClips` (lanes, trim, split, 0–200% volume,
+  mute/solo, fades) played by `audioMixer`; legacy `audioTrack` is migrated on load. Video audio
+  extraction and vocal/music separation live in `src/engine/audioEngine.ts` (OfflineAudioContext).
+- Timeline zoom is pixels-per-second (`timelineZoom`, 1.5–6000); ruler math in `timelineScale.ts`.
+- Colors: use `ColorField` (`src/components/ColorPicker.tsx`) — HSV wheel, alpha, HEX/RGB/HSV,
+  recents + swatches in localStorage. Long-press reordering: `src/hooks/useLongPressReorder.ts`.
 - History: call `pushHistorySnapshot(label)` once at the start of a drag, then update with
   `recordHistory=false`.

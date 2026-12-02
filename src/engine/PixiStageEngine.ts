@@ -31,7 +31,11 @@ import {
   screenToComposition,
   type Point2D,
 } from './transformMath';
-import { evaluateCompositionLayersAtFrame, isLayerActiveAtFrame } from './animationEvaluator';
+import {
+  evaluateCompositionLayersAtFrame,
+  getActiveAssetId,
+  isLayerActiveAtFrame,
+} from './animationEvaluator';
 import { DEFAULT_TEXT_STYLE, textCanvasCache } from './textRenderer';
 import { rasterCache } from './rasterCache';
 import { shaderFilterPool } from './shaderFilters';
@@ -111,7 +115,8 @@ export interface StageEngineCallbacks {
   setBrushColor: (hex: string) => void;
   setTool: (tool: ToolType) => void;
   liftLasso: (layerId: string, polygonLocal: Point2D[]) => void;
-  notify: (msg: string) => void;
+  /** Shows a toast; `msg` is an English key translated by the host (vars fill `{name}` slots). */
+  notify: (msg: string, vars?: Record<string, string>) => void;
 }
 
 const HANDLE_HIT_RADIUS = 24;
@@ -526,8 +531,9 @@ export class PixiStageEngine {
     }
 
     if (baseLayer.type === 'paint' || baseLayer.type === 'image') {
-      if (baseLayer.assetId && project.assets[baseLayer.assetId]) {
-        const tex = this.getOrCreateAssetTexture(project.assets[baseLayer.assetId]);
+      const baseAsset = getActiveAssetId(baseLayer, this.cb.getCurrentFrame());
+      if (baseAsset && project.assets[baseAsset]) {
+        const tex = this.getOrCreateAssetTexture(project.assets[baseAsset]);
         const sprite = new Sprite(tex);
         sprite.width = baseLayer.width;
         sprite.height = baseLayer.height;
@@ -604,7 +610,7 @@ export class PixiStageEngine {
 
       if (tintOverride === undefined) {
         wrapper.blendMode = layer.blendMode ?? 'normal';
-        const activeFilters = shaderFilterPool.buildForLayer(layer.effects, frame);
+        const activeFilters = shaderFilterPool.buildForLayer(layer.effects, frame, project.fps);
         if (activeFilters.length > 0) {
           wrapper.filters = activeFilters;
         }
@@ -615,8 +621,9 @@ export class PixiStageEngine {
         drawShapeGraphics(g, layer, tintOverride);
         wrapper.addChild(g);
       } else if (layer.type === 'paint' || layer.type === 'image') {
-        if (layer.assetId && project.assets[layer.assetId]) {
-          const asset = project.assets[layer.assetId];
+        const shownAsset = getActiveAssetId(layer, frame);
+        if (shownAsset && project.assets[shownAsset]) {
+          const asset = project.assets[shownAsset];
           const tex = this.getOrCreateAssetTexture(asset);
           const sprite = new Sprite(tex);
           sprite.width = layer.width;
@@ -1065,14 +1072,15 @@ export class PixiStageEngine {
       const hex = this.samplePixelHex(pt);
       if (hex) {
         this.cb.setBrushColor(hex);
-        this.cb.notify(`Picked ${hex.toUpperCase()}`);
+        this.cb.notify('Picked {hex}', { hex: hex.toUpperCase() });
       }
       return;
     }
 
     if (tool === 'fill') {
       const drawable = this.cb.ensureDrawableLayer();
-      if (!drawable || !drawable.assetId || drawable.locked) return;
+      const fillAsset = drawable ? getActiveAssetId(drawable, frame) : undefined;
+      if (!drawable || !fillAsset || drawable.locked) return;
       const latestComp = this.cb.getActiveComposition();
       if (!latestComp) return;
       const latestEval = this.getEvaluatedCompLayers(latestComp, project, frame);
@@ -1080,7 +1088,7 @@ export class PixiStageEngine {
       const localPt = compositionToLayerLocal(compPt, drawable.id, latestEval);
       const brush = this.cb.getBrush();
       const ok = rasterCache.floodFill(
-        drawable.assetId,
+        fillAsset,
         localPt.x,
         localPt.y,
         brush.color,
@@ -1088,18 +1096,18 @@ export class PixiStageEngine {
         drawable.alphaLock
       );
       if (ok) {
-        this.assetTextures.get(drawable.assetId)?.source.update();
+        this.assetTextures.get(fillAsset)?.source.update();
         this.scheduleRender();
         this.cb.pushHistory('Bucket Fill');
-        const dataUrl = rasterCache.commitToDataUrl(drawable.assetId);
-        if (dataUrl) this.cb.commitRaster(drawable.assetId, dataUrl, 'Bucket Fill');
+        const dataUrl = rasterCache.commitToDataUrl(fillAsset);
+        if (dataUrl) this.cb.commitRaster(fillAsset, dataUrl, 'Bucket Fill');
       }
       return;
     }
 
     if (tool === 'lasso') {
       const selected = evaluatedLayers.find((l) => l.id === this.cb.getSelectedLayerId());
-      if (!selected || !selected.assetId || (selected.type !== 'paint' && selected.type !== 'image')) {
+      if (!selected || !getActiveAssetId(selected, frame) || (selected.type !== 'paint' && selected.type !== 'image')) {
         this.cb.notify('Lasso: select a Paint or Image layer first.');
         return;
       }

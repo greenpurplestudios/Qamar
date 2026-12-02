@@ -1,9 +1,10 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Circle, FolderPlus, ImagePlus, Paintbrush, Plus, Shapes, Sparkles, Type } from 'lucide-react';
+import { Circle, FolderPlus, ImagePlus, Images, Paintbrush, Plus, Shapes, Sparkles, Type } from 'lucide-react';
 import type { ShapeKind } from '../types/qamar';
 import { useProjectStore } from '../store/useProjectStore';
 import { useToolStore } from '../store/useToolStore';
+import { t, useLang } from '../i18n';
 
 interface MenuPos {
   left: number;
@@ -15,6 +16,7 @@ const MENU_W = 248;
 
 /** Sharp "+" Add Layer button with a popover that opens upward from the trigger. */
 export const AddLayerMenu: React.FC<{ className?: string }> = ({ className = '' }) => {
+  const { dir } = useLang();
   const addShapeLayer = useProjectStore((s) => s.addShapeLayer);
   const addTextLayer = useProjectStore((s) => s.addTextLayer);
   const addPaintLayer = useProjectStore((s) => s.addPaintLayer);
@@ -27,6 +29,8 @@ export const AddLayerMenu: React.FC<{ className?: string }> = ({ className = '' 
   const [pos, setPos] = useState<MenuPos | null>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const imageInputRef = useRef<HTMLInputElement | null>(null);
+  const sequenceInputRef = useRef<HTMLInputElement | null>(null);
+  const addImageClips = useProjectStore((s) => s.addImageClips);
 
   useLayoutEffect(() => {
     if (!open || !triggerRef.current) return;
@@ -56,7 +60,7 @@ export const AddLayerMenu: React.FC<{ className?: string }> = ({ className = '' 
       await addImageLayer(file);
       setActiveTool('select');
     } catch {
-      setNotice('Could not import that image file.');
+      setNotice(t('Could not import that image file.'));
     }
   };
 
@@ -77,9 +81,9 @@ export const AddLayerMenu: React.FC<{ className?: string }> = ({ className = '' 
         ref={triggerRef}
         type="button"
         onClick={() => setOpen((v) => !v)}
-        aria-label="Add layer"
+        aria-label={t("Add layer")}
         aria-expanded={open}
-        title="Add layer"
+        title={t("Add layer")}
         data-testid="add-layer-button"
         className={`min-h-[40px] min-w-[40px] flex items-center justify-center rounded-[2px] border transition-colors ${
           open
@@ -91,10 +95,27 @@ export const AddLayerMenu: React.FC<{ className?: string }> = ({ className = '' 
       </button>
 
       <input
+        ref={sequenceInputRef}
+        type="file"
+        accept="image/*"
+        multiple
+        aria-label={t("Import image sequence")}
+        onChange={async (e) => {
+          const files = Array.from(e.target.files ?? []);
+          e.target.value = '';
+          close();
+          if (files.length > 0) {
+            await addImageClips(files, null);
+            setActiveTool('select');
+          }
+        }}
+        className="hidden"
+      />
+      <input
         ref={imageInputRef}
         type="file"
         accept="image/*"
-        aria-label="Upload image layer"
+        aria-label={t("Upload image layer")}
         onChange={handleImagePick}
         className="hidden"
       />
@@ -108,9 +129,10 @@ export const AddLayerMenu: React.FC<{ className?: string }> = ({ className = '' 
             className="fixed z-50 rounded-[2px] bg-[var(--bg-panel)] border border-[var(--border)] shadow-2xl p-1.5 space-y-0.5 overflow-y-auto"
             style={{ left: pos.left, bottom: pos.bottom, width: MENU_W, maxHeight: pos.maxHeight }}
             role="menu"
-            aria-label="Add layer options"
+            dir={dir}
+            aria-label={t("Add layer options")}
           >
-            <div className="qamar-micro px-2 py-1.5">Add Layer</div>
+            <div className="qamar-micro px-2 py-1.5">{t("Add Layer")}</div>
             <button
               type="button"
               role="menuitem"
@@ -122,7 +144,7 @@ export const AddLayerMenu: React.FC<{ className?: string }> = ({ className = '' 
               }}
             >
               <Type className="w-4 h-4 text-[var(--rose)] shrink-0" />
-              Text (EN / العربية)
+              {t("Text (EN / العربية)")}
             </button>
             <button
               type="button"
@@ -131,7 +153,16 @@ export const AddLayerMenu: React.FC<{ className?: string }> = ({ className = '' 
               onClick={() => imageInputRef.current?.click()}
             >
               <ImagePlus className="w-4 h-4 text-[var(--accent)] shrink-0" />
-              Image Upload
+              {t("Image Upload")}
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              className={item}
+              onClick={() => sequenceInputRef.current?.click()}
+            >
+              <Images className="w-4 h-4 text-[var(--accent-soft)] shrink-0" />
+              {t("Image Sequence (multi-clip)")}
             </button>
             <button
               type="button"
@@ -144,7 +175,7 @@ export const AddLayerMenu: React.FC<{ className?: string }> = ({ className = '' 
               }}
             >
               <Paintbrush className="w-4 h-4 text-[var(--mint)] shrink-0" />
-              Blank Paint Layer
+              {t("Blank Paint Layer")}
             </button>
             <button
               type="button"
@@ -157,27 +188,27 @@ export const AddLayerMenu: React.FC<{ className?: string }> = ({ className = '' 
               }}
             >
               <FolderPlus className="w-4 h-4 text-[var(--amber)] shrink-0" />
-              Group / Null (Rig Bone)
+              {t("Group / Null (Rig Bone)")}
             </button>
 
             <div className="h-px bg-[var(--border)] my-1" />
-            <div className="qamar-micro px-2 py-1">Shapes</div>
+            <div className="qamar-micro px-2 py-1">{t("Shapes")}</div>
             <div className="grid grid-cols-2 gap-1 px-0.5 pb-0.5">
               <button type="button" role="menuitem" className={shapeBtn} onClick={() => addShape('rectangle', '#8B5CF6')}>
                 <Shapes className="w-3.5 h-3.5 text-[var(--accent)]" />
-                Rectangle
+                {t("Rectangle")}
               </button>
               <button type="button" role="menuitem" className={shapeBtn} onClick={() => addShape('ellipse', '#34D399')}>
                 <Circle className="w-3.5 h-3.5 text-[var(--mint)]" />
-                Circle
+                {t("Circle")}
               </button>
               <button type="button" role="menuitem" className={shapeBtn} onClick={() => addShape('crescent', '#FBBF24')}>
                 <Sparkles className="w-3.5 h-3.5 text-[var(--amber)]" />
-                Crescent
+                {t("Crescent")}
               </button>
               <button type="button" role="menuitem" className={shapeBtn} onClick={() => addShape('star', '#F472B6')}>
                 <Sparkles className="w-3.5 h-3.5 text-[var(--rose)]" />
-                Star
+                {t("Star")}
               </button>
             </div>
           </div>

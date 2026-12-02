@@ -1,6 +1,7 @@
 import React from 'react';
 import { AlertTriangle, Check, Copy, RefreshCw } from 'lucide-react';
 import { QamarLogo } from './QamarLogo';
+import { t } from '../i18n';
 
 interface DiagnosticScreenProps {
   title?: string;
@@ -73,7 +74,7 @@ export const DiagnosticScreen: React.FC<DiagnosticScreenProps> = ({
           <QamarLogo size="sm" showSubtitlePill={false} />
           <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[2px] bg-[var(--amber)]/15 border border-[var(--amber)]/40 text-[11px] font-semibold text-[var(--amber)]">
             <AlertTriangle className="w-3.5 h-3.5" />
-            Runtime Diagnostic
+            {t("Runtime Diagnostic")}
           </span>
         </div>
 
@@ -81,7 +82,7 @@ export const DiagnosticScreen: React.FC<DiagnosticScreenProps> = ({
         <div className="p-5 space-y-4">
           <div>
             <h1 className="font-display text-base sm:text-lg font-bold text-[var(--text-main)]">
-              {title}
+              {t(title)}
             </h1>
             <p className="mt-1 text-xs sm:text-sm text-[var(--text-muted)] leading-relaxed">
               {subtitle}
@@ -91,7 +92,7 @@ export const DiagnosticScreen: React.FC<DiagnosticScreenProps> = ({
           <div className="rounded-[2px] bg-[var(--bg-app)] border border-[var(--border)] p-3.5 space-y-2">
             <div className="flex items-center justify-between gap-2">
               <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-                Error Details
+                {t("Error Details")}
               </span>
               <span className="font-mono text-[10px] text-[var(--text-muted)]">
                 base: {import.meta.env.BASE_URL}
@@ -123,7 +124,7 @@ export const DiagnosticScreen: React.FC<DiagnosticScreenProps> = ({
               onClick={() => window.location.reload()}
               className="min-h-[40px] px-4 rounded-[2px] bg-[var(--bg-elevated)] hover:bg-[var(--border)] border border-[var(--border)] text-xs font-semibold text-[var(--text-main)] inline-flex items-center gap-2 transition-colors"
             >
-              Reload Studio
+              {t("Reload Studio")}
             </button>
             <button
               type="button"
@@ -133,12 +134,12 @@ export const DiagnosticScreen: React.FC<DiagnosticScreenProps> = ({
               {copied ? (
                 <>
                   <Check className="w-3.5 h-3.5 text-[var(--mint)]" />
-                  Copied
+                  {t("Copied")}
                 </>
               ) : (
                 <>
                   <Copy className="w-3.5 h-3.5" />
-                  Copy Details
+                  {t("Copy Details")}
                 </>
               )}
             </button>
@@ -182,11 +183,11 @@ export class ErrorBoundary extends React.Component<
     if (this.state.error) {
       return (
         <DiagnosticScreen
-          title="Qamar ran into an unexpected error"
-          subtitle="A rendering or runtime error prevented the workspace from displaying. Your projects are stored locally in IndexedDB."
+          title={t("Qamar ran into an unexpected error")}
+          subtitle={t("A rendering or runtime error prevented the workspace from displaying. Your projects are stored locally in IndexedDB.")}
           error={this.state.error}
           onRetry={this.handleReset}
-          retryLabel="Try Recovering"
+          retryLabel={t("Try Recovering")}
         />
       );
     }
