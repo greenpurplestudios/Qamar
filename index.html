@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" class="dark">
+<html lang="en" class="dark" data-theme="night">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
@@ -16,20 +16,38 @@
       href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=Cairo:wght@400;600;700&family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700&family=JetBrains+Mono:wght@400;500;600&family=Noto+Kufi+Arabic:wght@400;600;700&family=Outfit:wght@400;600;700&family=Playfair+Display:wght@400;600;700&family=Plus+Jakarta+Sans:wght@500;600;700&family=Tajawal:wght@400;700&display=swap"
       rel="stylesheet"
     />
+    <script>
+      // Apply the persisted Day/Night theme before first paint (no flash).
+      (function () {
+        try {
+          var t = localStorage.getItem('qamar.theme') === 'day' ? 'day' : 'night';
+          var root = document.documentElement;
+          root.setAttribute('data-theme', t);
+          if (t === 'day') root.classList.remove('dark');
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) meta.setAttribute('content', t === 'day' ? '#F1F4F9' : '#070A10');
+        } catch (e) {}
+      })();
+    </script>
     <style>
       html,
       body {
         background-color: #070A10;
-        color: #F8FAFC;
+        color: #F1F5F9;
         height: 100dvh;
         width: 100vw;
         overflow: hidden;
         overscroll-behavior: none;
         touch-action: none;
       }
+      html[data-theme='day'],
+      html[data-theme='day'] body {
+        background-color: #F1F4F9;
+        color: #0F172A;
+      }
     </style>
   </head>
-  <body class="bg-[#070A10] text-[#F8FAFC] antialiased selection:bg-[#8B5CF6]/30 selection:text-[#F8FAFC] overflow-hidden overscroll-none">
+  <body class="antialiased selection:bg-[var(--accent)]/30 overflow-hidden overscroll-none">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

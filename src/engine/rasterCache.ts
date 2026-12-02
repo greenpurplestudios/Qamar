@@ -181,6 +181,129 @@ class RasterCache {
     return dataUrl;
   }
 
+  /**
+   * Scanline-free stack flood fill (Bucket Fill) at a local pixel coordinate.
+   * Respects Alpha Lock by never filling fully transparent pixels.
+   */
+  public floodFill(
+    assetId: string,
+    x: number,
+    y: number,
+    color: string,
+    opacity: number,
+    alphaLock: boolean,
+    tolerance = 40
+  ): boolean {
+    const entry = this.entries.get(assetId);
+    if (!entry) return false;
+    const { canvas, ctx } = entry;
+    const w = canvas.width;
+    const h = canvas.height;
+    const sx = Math.floor(x);
+    const sy = Math.floor(y);
+    if (sx < 0 || sy < 0 || sx >= w || sy >= h) return false;
+
+    let img: ImageData;
+    try {
+      img = ctx.getImageData(0, 0, w, h);
+    } catch {
+      return false;
+    }
+    const data = img.data;
+    const start = (sy * w + sx) * 4;
+    const tr = data[start];
+    const tg = data[start + 1];
+    const tb = data[start + 2];
+    const ta = data[start + 3];
+    if (alphaLock && ta === 0) return false;
+
+    const hex = color.replace('#', '');
+    const fr = Number.parseInt(hex.slice(0, 2), 16) || 0;
+    const fg = Number.parseInt(hex.slice(2, 4), 16) || 0;
+    const fb = Number.parseInt(hex.slice(4, 6), 16) || 0;
+    const fa = Math.round(Math.max(0, Math.min(1, opacity)) * 255);
+    const tol = tolerance * tolerance * 4;
+
+    const visited = new Uint8Array(w * h);
+    const stack: number[] = [sy * w + sx];
+    let filled = 0;
+    while (stack.length > 0) {
+      const idx = stack.pop()!;
+      if (visited[idx]) continue;
+      visited[idx] = 1;
+      const o = idx * 4;
+      const dr = data[o] - tr;
+      const dg = data[o + 1] - tg;
+      const db = data[o + 2] - tb;
+      const da = data[o + 3] - ta;
+      if (dr * dr + dg * dg + db * db + da * da > tol) continue;
+      if (alphaLock && data[o + 3] === 0) continue;
+
+      const k = fa / 255;
+      data[o] = Math.round(data[o] * (1 - k) + fr * k);
+      data[o + 1] = Math.round(data[o + 1] * (1 - k) + fg * k);
+      data[o + 2] = Math.round(data[o + 2] * (1 - k) + fb * k);
+      if (!alphaLock) data[o + 3] = Math.max(data[o + 3], fa);
+      filled++;
+
+      const px = idx % w;
+      const py = (idx - px) / w;
+      if (px > 0) stack.push(idx - 1);
+      if (px < w - 1) stack.push(idx + 1);
+      if (py > 0) stack.push(idx - w);
+      if (py < h - 1) stack.push(idx + w);
+    }
+
+    if (filled === 0) return false;
+    ctx.putImageData(img, 0, 0);
+    entry.revision += 1;
+    return true;
+  }
+
+  /**
+   * Cuts the pixels inside a local-space polygon out of an asset.
+   * Returns PNG data URLs for the lifted pixels and the remaining source.
+   */
+  public extractPolygon(
+    assetId: string,
+    polygon: Array<{ x: number; y: number }>
+  ): { liftedDataUrl: string; remainingDataUrl: string } | null {
+    const entry = this.entries.get(assetId);
+    if (!entry || polygon.length < 3) return null;
+    const { canvas, ctx } = entry;
+
+    const lifted = document.createElement('canvas');
+    lifted.width = canvas.width;
+    lifted.height = canvas.height;
+    const lctx = lifted.getContext('2d');
+    if (!lctx) return null;
+
+    const tracePath = (c: CanvasRenderingContext2D) => {
+      c.beginPath();
+      c.moveTo(polygon[0].x, polygon[0].y);
+      for (let i = 1; i < polygon.length; i++) c.lineTo(polygon[i].x, polygon[i].y);
+      c.closePath();
+    };
+
+    lctx.save();
+    tracePath(lctx);
+    lctx.clip();
+    lctx.drawImage(canvas, 0, 0);
+    lctx.restore();
+
+    ctx.save();
+    ctx.globalCompositeOperation = 'destination-out';
+    tracePath(ctx);
+    ctx.fillStyle = '#000';
+    ctx.fill();
+    ctx.restore();
+    entry.revision += 1;
+
+    const remainingDataUrl = canvas.toDataURL('image/png');
+    entry.sourceDataUrl = remainingDataUrl;
+    return { liftedDataUrl: lifted.toDataURL('image/png'), remainingDataUrl };
+  }
+
   public clearAll(): void {
     this.entries.clear();
     this.loading.clear();

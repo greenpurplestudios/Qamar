@@ -27,6 +27,8 @@ const PROPERTY_LABELS: Record<AnimatableProperty, string> = {
   scaleX: 'Scale X',
   scaleY: 'Scale Y',
   rotation: 'Rotation',
+  skewX: 'Skew X',
+  skewY: 'Skew Y',
   opacity: 'Opacity',
   anchorX: 'Pivot X',
   anchorY: 'Pivot Y',
@@ -254,23 +256,23 @@ export const GraphEditorModal: React.FC = () => {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#070A10]/80 backdrop-blur-sm p-0 sm:p-4"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[var(--bg-app)]/80 backdrop-blur-sm p-0 sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-label="Easing and Wave Graph Editor"
       data-testid="graph-editor-modal"
     >
-      <div className="w-full sm:max-w-xl max-h-[92vh] overflow-y-auto rounded-[2px] bg-[#0D121D] border border-[#222C40] shadow-2xl flex flex-col">
+      <div className="w-full sm:max-w-xl max-h-[92vh] overflow-y-auto rounded-[2px] bg-[var(--bg-panel)] border border-[var(--border)] shadow-2xl flex flex-col">
         {/* Header */}
-        <div className="flex items-center justify-between gap-3 px-4 sm:px-5 py-3.5 border-b border-[#222C40] bg-[#141C2B]">
+        <div className="flex items-center justify-between gap-3 px-4 sm:px-5 py-3.5 border-b border-[var(--border)] bg-[var(--bg-elevated)]">
           <div className="min-w-0">
             <div className="flex items-center gap-2">
-              <Waves className="w-4 h-4 text-[#8B5CF6] shrink-0" />
-              <h2 className="font-display text-sm sm:text-base font-bold text-[#F8FAFC] truncate">
+              <Waves className="w-4 h-4 text-[var(--accent)] shrink-0" />
+              <h2 className="font-display text-sm sm:text-base font-bold text-[var(--text-main)] truncate">
                 Easing &amp; Wave Graph Editor
               </h2>
             </div>
-            <p className="text-[11px] font-mono text-[#94A3B8] mt-0.5 truncate">
+            <p className="text-[11px] font-mono text-[var(--text-muted)] mt-0.5 truncate">
               {layer.name} · {displayPropLabel} · F{' '}
               {String(startKf.frame).padStart(3, '0')}
               {endKf ? ` → F ${String(endKf.frame).padStart(3, '0')}` : ' (Outgoing)'}
@@ -282,12 +284,12 @@ export const GraphEditorModal: React.FC = () => {
               type="button"
               onClick={handleCopyCurve}
               aria-label="Copy easing curve"
-              className="min-h-[36px] px-2.5 rounded-[2px] bg-[#0D121D] hover:bg-[#8B5CF6]/20 border border-[#222C40] hover:border-[#8B5CF6] text-xs font-medium text-[#F8FAFC] inline-flex items-center gap-1.5 transition-colors"
+              className="min-h-[36px] px-2.5 rounded-[2px] bg-[var(--bg-panel)] hover:bg-[var(--accent)]/20 border border-[var(--border)] hover:border-[var(--accent)] text-xs font-medium text-[var(--text-main)] inline-flex items-center gap-1.5 transition-colors"
             >
               {copiedFeedback ? (
-                <Check className="w-3.5 h-3.5 text-[#34D399]" />
+                <Check className="w-3.5 h-3.5 text-[var(--mint)]" />
               ) : (
-                <Copy className="w-3.5 h-3.5 text-[#94A3B8]" />
+                <Copy className="w-3.5 h-3.5 text-[var(--text-muted)]" />
               )}
               <span>{copiedFeedback ? 'Copied' : 'Copy Curve'}</span>
             </button>
@@ -297,9 +299,9 @@ export const GraphEditorModal: React.FC = () => {
               disabled={!copiedCurve}
               onClick={handlePasteCurve}
               aria-label="Paste easing curve"
-              className="min-h-[36px] px-2.5 rounded-[2px] bg-[#0D121D] hover:bg-[#8B5CF6]/20 border border-[#222C40] hover:border-[#8B5CF6] text-xs font-medium text-[#F8FAFC] inline-flex items-center gap-1.5 disabled:opacity-40 transition-colors"
+              className="min-h-[36px] px-2.5 rounded-[2px] bg-[var(--bg-panel)] hover:bg-[var(--accent)]/20 border border-[var(--border)] hover:border-[var(--accent)] text-xs font-medium text-[var(--text-main)] inline-flex items-center gap-1.5 disabled:opacity-40 transition-colors"
             >
-              <ClipboardPaste className="w-3.5 h-3.5 text-[#FBBF24]" />
+              <ClipboardPaste className="w-3.5 h-3.5 text-[var(--amber)]" />
               <span>Paste</span>
             </button>
 
@@ -307,7 +309,7 @@ export const GraphEditorModal: React.FC = () => {
               type="button"
               onClick={closeGraphEditor}
               aria-label="Close graph editor"
-              className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-[2px] border border-[#222C40] bg-[#0D121D] text-[#94A3B8] hover:text-[#F8FAFC] hover:bg-[#141C2B] transition-colors"
+              className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-[2px] border border-[var(--border)] bg-[var(--bg-panel)] text-[var(--text-muted)] hover:text-[var(--text-main)] hover:bg-[var(--bg-elevated)] transition-colors"
             >
               <X className="w-4 h-4" />
             </button>
@@ -318,7 +320,7 @@ export const GraphEditorModal: React.FC = () => {
         <div className="p-4 sm:p-5 space-y-4">
           {/* Interactive Graph + Live Vertical Motion Bar */}
           <div className="flex items-stretch gap-3">
-            <div className="relative flex-1 rounded-[2px] bg-[#070A10] border border-[#222C40] overflow-hidden">
+            <div className="relative flex-1 rounded-[2px] bg-[var(--bg-app)] border border-[var(--border)] overflow-hidden">
               <svg
                 ref={svgRef}
                 viewBox={`0 0 ${SVG_W} ${SVG_H}`}
@@ -514,7 +516,7 @@ export const GraphEditorModal: React.FC = () => {
               </svg>
 
               {/* Corner hint */}
-              <div className="pointer-events-none absolute top-2 right-2.5 px-2 py-0.5 rounded-[2px] bg-[#0D121D] border border-[#222C40] font-mono text-[10px] text-[#94A3B8]">
+              <div className="pointer-events-none absolute top-2 right-2.5 px-2 py-0.5 rounded-[2px] bg-[var(--bg-panel)] border border-[var(--border)] font-mono text-[10px] text-[var(--text-muted)]">
                 {curve.kind === 'cubicBezier'
                   ? `bezier(${x1}, ${y1}, ${x2}, ${y2})`
                   : `${curve.kind} · ${curve.frequency}Hz`}
@@ -523,12 +525,12 @@ export const GraphEditorModal: React.FC = () => {
 
             {/* Live Vertical Motion Feel Preview Rail */}
             <div
-              className="w-11 rounded-[2px] bg-[#070A10] border border-[#222C40] relative overflow-hidden shrink-0 flex flex-col items-center justify-between py-2"
+              className="w-11 rounded-[2px] bg-[var(--bg-app)] border border-[var(--border)] relative overflow-hidden shrink-0 flex flex-col items-center justify-between py-2"
               aria-hidden="true"
             >
-              <span className="font-mono text-[9px] text-[#94A3B8]">END</span>
+              <span className="font-mono text-[9px] text-[var(--text-muted)]">END</span>
               <div
-                className="w-5 h-5 rounded-[2px] bg-[#8B5CF6] border border-[#F8FAFC] qamar-active-glow absolute left-1/2 -translate-x-1/2"
+                className="w-5 h-5 rounded-[2px] bg-[var(--accent)] border border-[var(--text-main)] qamar-active-glow absolute left-1/2 -translate-x-1/2"
                 style={{
                   top: `${Math.max(
                     10,
@@ -540,21 +542,21 @@ export const GraphEditorModal: React.FC = () => {
                   transform: 'translate(-50%, -50%)',
                 }}
               />
-              <span className="font-mono text-[9px] text-[#94A3B8]">0</span>
+              <span className="font-mono text-[9px] text-[var(--text-muted)]">0</span>
             </div>
           </div>
 
           {/* Presets: Bezier + Anime/Gacha Wave/Bounce Curves */}
           <div className="space-y-2">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-medium text-[#94A3B8] inline-flex items-center gap-1.5">
-                <Activity className="w-3.5 h-3.5 text-[#8B5CF6]" />
+              <span className="text-xs font-medium text-[var(--text-muted)] inline-flex items-center gap-1.5">
+                <Activity className="w-3.5 h-3.5 text-[var(--accent)]" />
                 Curve Presets (Bezier &amp; Anime Wave / Bounce)
               </span>
               <button
                 type="button"
                 onClick={() => applyCurve(structuredClone(DEFAULT_EASING_CURVE), true)}
-                className="text-[11px] text-[#94A3B8] hover:text-[#F8FAFC] inline-flex items-center gap-1"
+                className="text-[11px] text-[var(--text-muted)] hover:text-[var(--text-main)] inline-flex items-center gap-1"
               >
                 <RotateCcw className="w-3 h-3" />
                 Reset
@@ -578,8 +580,8 @@ export const GraphEditorModal: React.FC = () => {
                     onClick={() => applyCurve(structuredClone(preset.curve), true)}
                     className={`min-h-[38px] px-2.5 rounded-[2px] border text-xs font-medium transition-all ${
                       isActive
-                        ? 'bg-[#8B5CF6] border-[#8B5CF6] text-[#F8FAFC] qamar-active-glow'
-                        : 'bg-[#141C2B] border-[#222C40] text-[#F8FAFC]/90 hover:border-[#8B5CF6]/70'
+                        ? 'bg-[var(--accent)] border-[var(--accent)] text-[var(--on-accent)] qamar-active-glow'
+                        : 'bg-[var(--bg-elevated)] border-[var(--border)] text-[var(--text-main)]/90 hover:border-[var(--accent)]/70'
                     }`}
                   >
                     {preset.label}
@@ -592,8 +594,8 @@ export const GraphEditorModal: React.FC = () => {
                 onClick={() => setKind('cubicBezier')}
                 className={`min-h-[38px] px-2.5 rounded-[2px] border text-xs font-medium transition-all ${
                   curve.kind === 'cubicBezier'
-                    ? 'bg-[#141C2B] border-[#FBBF24] text-[#FBBF24]'
-                    : 'bg-[#141C2B] border-[#222C40] text-[#94A3B8] hover:text-[#F8FAFC]'
+                    ? 'bg-[var(--bg-elevated)] border-[var(--amber)] text-[var(--amber)]'
+                    : 'bg-[var(--bg-elevated)] border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--text-main)]'
                 }`}
               >
                 Custom Bezier
@@ -603,15 +605,15 @@ export const GraphEditorModal: React.FC = () => {
 
           {/* Wave / Bounce / Elastic / Overshoot Sliders */}
           {isWaveOrPhysics && (
-            <div className="rounded-[2px] bg-[#070A10] border border-[#222C40] p-3.5 space-y-3">
+            <div className="rounded-[2px] bg-[var(--bg-app)] border border-[var(--border)] p-3.5 space-y-3">
               {/* Frequency (Waves) */}
               {curve.kind !== 'overshoot' && (
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between text-xs">
-                    <label htmlFor="curve-freq-slider" className="text-[#94A3B8]">
+                    <label htmlFor="curve-freq-slider" className="text-[var(--text-muted)]">
                       Frequency (Waves)
                     </label>
-                    <span className="font-mono text-[11px] text-[#F8FAFC] px-2 py-0.5 rounded-[2px] bg-[#141C2B] border border-[#222C40]">
+                    <span className="font-mono text-[11px] text-[var(--text-main)] px-2 py-0.5 rounded-[2px] bg-[var(--bg-elevated)] border border-[var(--border)]">
                       {curve.frequency.toFixed(2)}×
                     </span>
                   </div>
@@ -637,10 +639,10 @@ export const GraphEditorModal: React.FC = () => {
               {/* Amplitude (Bounce height) */}
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between text-xs">
-                  <label htmlFor="curve-amp-slider" className="text-[#94A3B8]">
+                  <label htmlFor="curve-amp-slider" className="text-[var(--text-muted)]">
                     Amplitude (Bounce Height)
                   </label>
-                  <span className="font-mono text-[11px] text-[#F8FAFC] px-2 py-0.5 rounded-[2px] bg-[#141C2B] border border-[#222C40]">
+                  <span className="font-mono text-[11px] text-[var(--text-main)] px-2 py-0.5 rounded-[2px] bg-[var(--bg-elevated)] border border-[var(--border)]">
                     {Math.round(curve.amplitude * 100)}%
                   </span>
                 </div>
@@ -665,10 +667,10 @@ export const GraphEditorModal: React.FC = () => {
               {/* Damping / Decay */}
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between text-xs">
-                  <label htmlFor="curve-damp-slider" className="text-[#94A3B8]">
+                  <label htmlFor="curve-damp-slider" className="text-[var(--text-muted)]">
                     Damping / Decay
                   </label>
-                  <span className="font-mono text-[11px] text-[#F8FAFC] px-2 py-0.5 rounded-[2px] bg-[#141C2B] border border-[#222C40]">
+                  <span className="font-mono text-[11px] text-[var(--text-main)] px-2 py-0.5 rounded-[2px] bg-[var(--bg-elevated)] border border-[var(--border)]">
                     {Math.round(curve.damping * 100)}%
                   </span>
                 </div>
@@ -693,9 +695,9 @@ export const GraphEditorModal: React.FC = () => {
           )}
 
           {curve.kind === 'cubicBezier' && (
-            <div className="rounded-[2px] bg-[#070A10] border border-[#222C40] px-3.5 py-2.5 flex items-center justify-between text-xs text-[#94A3B8]">
+            <div className="rounded-[2px] bg-[var(--bg-app)] border border-[var(--border)] px-3.5 py-2.5 flex items-center justify-between text-xs text-[var(--text-muted)]">
               <span>Drag the amber &amp; mint handles on the graph to sculpt velocity.</span>
-              <span className="font-mono text-[#F8FAFC] shrink-0 ml-2">
+              <span className="font-mono text-[var(--text-main)] shrink-0 ml-2">
                 P1({x1},{y1}) · P2({x2},{y2})
               </span>
             </div>

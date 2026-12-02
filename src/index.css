@@ -1,16 +1,50 @@
 @import "tailwindcss";
 
+/*
+ * Qamar theme tokens.
+ * Night = "Obsidian Studio" (default), Day = "Daylight Studio" via <html data-theme="day">.
+ * Components reference these with Tailwind arbitrary values, e.g. bg-[var(--bg-panel)].
+ */
 @layer base {
-  :root {
-    --qamar-canvas: #070A10;
-    --qamar-panel: #0D121D;
-    --qamar-elevated: #141C2B;
-    --qamar-border: #222C40;
-    --qamar-accent: #8B5CF6;
-    --qamar-amber: #FBBF24;
-    --qamar-mint: #34D399;
-    --qamar-text: #F8FAFC;
-    --qamar-muted: #94A3B8;
+  :root,
+  :root[data-theme='night'] {
+    color-scheme: dark;
+    --bg-app: #070A10;
+    --bg-panel: #0D121D;
+    --bg-elevated: #141C2B;
+    --border: #222C40;
+    --text-main: #F1F5F9;
+    --text-muted: #94A3B8;
+    --accent: #8B5CF6;
+    --accent-soft: #A78BFA;
+    --accent-strong: #7C3AED;
+    --on-accent: #FFFFFF;
+    --amber: #FBBF24;
+    --mint: #34D399;
+    --rose: #FB7185;
+    --scrollbar-hover: #33415E;
+    --checker-a: #0D121D;
+    --checker-b: #141C2B;
+  }
+
+  :root[data-theme='day'] {
+    color-scheme: light;
+    --bg-app: #F1F4F9;
+    --bg-panel: #FFFFFF;
+    --bg-elevated: #E4E9F2;
+    --border: #CBD5E1;
+    --text-main: #0F172A;
+    --text-muted: #475569;
+    --accent: #7C3AED;
+    --accent-soft: #8B5CF6;
+    --accent-strong: #6D28D9;
+    --on-accent: #FFFFFF;
+    --amber: #D97706;
+    --mint: #059669;
+    --rose: #E11D48;
+    --scrollbar-hover: #94A3B8;
+    --checker-a: #FFFFFF;
+    --checker-b: #E4E9F2;
   }
 
   html,
@@ -22,13 +56,21 @@
     width: 100%;
     margin: 0;
     padding: 0;
-    background-color: #070A10;
-    color: #F8FAFC;
+    overflow: hidden;
+    background-color: var(--bg-app);
+    color: var(--text-main);
     font-family: 'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif;
     overscroll-behavior: none;
     -webkit-tap-highlight-color: transparent;
     -webkit-user-select: none;
     user-select: none;
+  }
+
+  input,
+  textarea,
+  select {
+    -webkit-user-select: text;
+    user-select: text;
   }
 
   .qamar-safe-area {
@@ -58,92 +100,133 @@
   }
 }
 
-/* Custom sharp Obsidian Studio range sliders with filled purple progress track */
+/* Crisp uppercase micro-header used for every section title */
+.qamar-micro {
+  font-size: 10px;
+  line-height: 14px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+/* Sharp rectangular range sliders: 2px track + rectangular thumb */
 input[type='range'].qamar-slider {
   -webkit-appearance: none;
   appearance: none;
-  background: linear-gradient(
-    to right,
-    #8B5CF6 0%,
-    #8B5CF6 var(--slider-pct, 50%),
-    #222C40 var(--slider-pct, 50%),
-    #222C40 100%
-  );
-  height: 4px;
-  border-radius: 2px;
+  height: 18px;
+  background: transparent;
   outline: none;
   cursor: pointer;
+  touch-action: pan-y;
+}
+
+input[type='range'].qamar-slider::-webkit-slider-runnable-track {
+  height: 2px;
+  border-radius: 0;
+  background: linear-gradient(
+    to right,
+    var(--accent) 0%,
+    var(--accent) var(--slider-pct, 50%),
+    var(--border) var(--slider-pct, 50%),
+    var(--border) 100%
+  );
+}
+
+input[type='range'].qamar-slider::-moz-range-track {
+  height: 2px;
+  border-radius: 0;
+  background: var(--border);
+}
+
+input[type='range'].qamar-slider::-moz-range-progress {
+  height: 2px;
+  background: var(--accent);
 }
 
 input[type='range'].qamar-slider::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
-  width: 14px;
-  height: 14px;
-  border-radius: 2px;
-  background: #8B5CF6;
-  border: 1px solid #F8FAFC;
-  box-shadow: 0 0 0 2px rgba(139, 92, 246, 0.22);
-  cursor: pointer;
-  transition: transform 140ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 140ms ease;
-}
-
-input[type='range'].qamar-slider::-webkit-slider-thumb:hover {
-  box-shadow: 0 0 0 4px rgba(139, 92, 246, 0.32);
-}
-
-input[type='range'].qamar-slider::-webkit-slider-thumb:active {
-  transform: scale(1.12);
+  width: 8px;
+  height: 18px;
+  margin-top: -8px;
+  border-radius: 0;
+  background: var(--bg-panel);
+  border: 1px solid var(--accent);
+  cursor: ew-resize;
 }
 
 input[type='range'].qamar-slider::-moz-range-thumb {
-  width: 14px;
-  height: 14px;
-  border-radius: 2px;
-  background: #8B5CF6;
-  border: 1px solid #F8FAFC;
-  box-shadow: 0 0 0 2px rgba(139, 92, 246, 0.22);
-  cursor: pointer;
+  width: 8px;
+  height: 18px;
+  border-radius: 0;
+  background: var(--bg-panel);
+  border: 1px solid var(--accent);
+  cursor: ew-resize;
 }
 
-/* Sharp dark scrollbars */
+input[type='range'].qamar-slider:active::-webkit-slider-thumb {
+  background: var(--accent);
+}
+
+/* Sharp scrollbars */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
 
 ::-webkit-scrollbar-track {
-  background: #0D121D;
+  background: var(--bg-panel);
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #222C40;
-  border-radius: 2px;
+  background: var(--border);
+  border-radius: 0;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #33415E;
+  background: var(--scrollbar-hover);
+}
+
+.qamar-no-scrollbar {
+  scrollbar-width: none;
+}
+
+.qamar-no-scrollbar::-webkit-scrollbar {
+  display: none;
 }
 
 /* Transparency checkerboard helper for color/bg previews */
 .qamar-checkerboard {
-  background-color: #0D121D;
+  background-color: var(--checker-a);
   background-image:
-    linear-gradient(45deg, #141C2B 25%, transparent 25%),
-    linear-gradient(-45deg, #141C2B 25%, transparent 25%),
-    linear-gradient(45deg, transparent 75%, #141C2B 75%),
-    linear-gradient(-45deg, transparent 75%, #141C2B 75%);
+    linear-gradient(45deg, var(--checker-b) 25%, transparent 25%),
+    linear-gradient(-45deg, var(--checker-b) 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, var(--checker-b) 75%),
+    linear-gradient(-45deg, transparent 75%, var(--checker-b) 75%);
   background-size: 16px 16px;
   background-position: 0 0, 0 8px, 8px -8px, -8px 0;
 }
 
-/* Tactile active glow & workstation header surfaces */
+/* Active tool state: flat 1px inset ring, no soft glow */
 .qamar-active-glow {
-  box-shadow: 0 0 14px rgba(139, 92, 246, 0.28), inset 0 1px 0 rgba(248, 250, 252, 0.14);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--on-accent) 22%, transparent);
 }
 
 .qamar-glass {
-  background: #141C2B;
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  background: var(--bg-elevated);
+}
+
+/* Slide-up property sheet */
+@keyframes qamar-sheet-in {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+
+.qamar-sheet-enter {
+  animation: qamar-sheet-in 180ms cubic-bezier(0.16, 1, 0.3, 1);
 }

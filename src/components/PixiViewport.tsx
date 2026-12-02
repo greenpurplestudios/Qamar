@@ -8,13 +8,10 @@ import {
   Crosshair,
   Maximize2,
   Minimize2,
-  Minus,
   Move,
   Pause,
   Play,
-  Plus,
   RotateCcw,
-  RotateCw,
   X,
 } from 'lucide-react';
 import { PixiStageEngine } from '../engine/PixiStageEngine';
@@ -26,6 +23,7 @@ import { DEFAULT_TEXT_STYLE } from '../engine/textRenderer';
 import { evaluateLayerAtFrame } from '../engine/animationEvaluator';
 import { roundTo } from '../engine/transformMath';
 import { DiagnosticScreen } from './ErrorBoundary';
+import { AddLayerMenu } from './AddLayerMenu';
 
 export const PixiViewport: React.FC = () => {
   const hostRef = useRef<HTMLDivElement | null>(null);
@@ -33,8 +31,6 @@ export const PixiViewport: React.FC = () => {
 
   const zoom = useViewportStore((s) => s.zoom);
   const rotation = useViewportStore((s) => s.rotation);
-  const zoomBy = useViewportStore((s) => s.zoomBy);
-  const rotateBy = useViewportStore((s) => s.rotateBy);
   const resetView = useViewportStore((s) => s.resetView);
   const activeTool = useToolStore((s) => s.activeTool);
   const showCanvasNudgePad = useToolStore((s) => s.showCanvasNudgePad);
@@ -136,6 +132,11 @@ export const PixiViewport: React.FC = () => {
         useProjectStore.getState().commitRasterAsset(assetId, dataUrl, label),
       updateThumbnail: (dataUrl) =>
         useProjectStore.getState().updateProjectThumbnail(dataUrl),
+      setBrushColor: (hex) => useToolStore.getState().setBrushColor(hex),
+      setTool: (tool) => useToolStore.getState().setActiveTool(tool),
+      liftLasso: (layerId, polygon) =>
+        useProjectStore.getState().liftLassoSelection(layerId, polygon),
+      notify: (msg) => useProjectStore.getState().setNotice(msg),
     });
 
     engineRef.current = engine;
@@ -252,7 +253,7 @@ export const PixiViewport: React.FC = () => {
       : 'cursor-default';
 
   return (
-    <div className="relative flex-1 min-w-0 min-h-0 bg-[#070A10] overflow-hidden select-none touch-none overscroll-none qamar-gesture-lock">
+    <div className="relative flex-1 min-w-0 min-h-0 bg-[var(--bg-app)] overflow-hidden select-none touch-none overscroll-none qamar-gesture-lock">
       {/* PixiJS WebGL Canvas Host */}
       <div
         ref={hostRef}
@@ -278,25 +279,25 @@ export const PixiViewport: React.FC = () => {
 
       {/* Active Onion Skin subtle indicator */}
       {onionSkinEnabled && !focusMode && (
-        <div className="pointer-events-none absolute top-2.5 left-2.5 z-10 px-2.5 py-1 rounded-[2px] bg-[#141C2B] border border-[#34D399]/40 text-[11px] font-medium text-[#34D399] flex items-center gap-2">
+        <div className="pointer-events-none absolute top-2 left-1/2 -translate-x-1/2 z-10 px-2.5 py-1 rounded-[2px] bg-[var(--bg-elevated)] border border-[var(--mint)]/40 text-[11px] font-medium text-[var(--mint)] flex items-center gap-2">
           <span>Onion Skin</span>
-          <span className="text-[#A78BFA]">Prev</span>
-          <span className="text-[#34D399]">Next</span>
+          <span className="text-[var(--accent-soft)]">Prev</span>
+          <span className="text-[var(--mint)]">Next</span>
         </div>
       )}
 
       {/* Live Inline Canvas Text Editor Overlay (on double-tap of a Text layer) */}
       {editingLayer && (
-        <div className="absolute inset-x-4 top-5 z-30 max-w-md mx-auto rounded-[2px] bg-[#0D121D] border border-[#8B5CF6] shadow-2xl p-3.5 space-y-2.5">
+        <div className="absolute inset-x-4 top-5 z-30 max-w-md mx-auto rounded-[2px] bg-[var(--bg-panel)] border border-[var(--accent)] shadow-2xl p-3.5 space-y-2.5">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-[#F8FAFC]">
+            <span className="text-xs font-semibold text-[var(--text-main)]">
               Edit Text · {editingLayer.name}
             </span>
             <button
               type="button"
               onClick={() => setEditingTextLayerId(null)}
               aria-label="Finish editing text"
-              className="min-h-[36px] px-2.5 rounded-[2px] bg-[#8B5CF6] hover:bg-[#7C3AED] border border-[#A78BFA]/40 text-xs font-semibold text-[#F8FAFC] inline-flex items-center gap-1"
+              className="min-h-[36px] px-2.5 rounded-[2px] bg-[var(--accent)] hover:bg-[var(--accent-strong)] border border-[var(--accent-soft)]/40 text-xs font-semibold text-[var(--on-accent)] inline-flex items-center gap-1"
             >
               <Check className="w-3.5 h-3.5" />
               Done
@@ -313,7 +314,7 @@ export const PixiViewport: React.FC = () => {
             onKeyDown={(e) => {
               if (e.key === 'Escape') setEditingTextLayerId(null);
             }}
-            className="w-full px-3 py-2 rounded-[2px] bg-[#070A10] border border-[#222C40] text-sm text-[#F8FAFC] focus:outline-none focus:border-[#8B5CF6]"
+            className="w-full px-3 py-2 rounded-[2px] bg-[var(--bg-app)] border border-[var(--border)] text-sm text-[var(--text-main)] focus:outline-none focus:border-[var(--accent)]"
           />
         </div>
       )}
@@ -323,10 +324,10 @@ export const PixiViewport: React.FC = () => {
         <div
           data-testid="canvas-nudge-pad"
           aria-label="Canvas corner Precision Nudge Pad"
-          className="absolute bottom-14 right-2.5 z-20 w-[184px] rounded-[2px] bg-[#0D121D]/95 border border-[#222C40] shadow-2xl p-2 space-y-2"
+          className="absolute bottom-14 right-2 z-20 w-[184px] rounded-[2px] bg-[var(--bg-panel)]/95 border border-[var(--border)] shadow-2xl p-2 space-y-2"
         >
-          <div className="flex items-center justify-between gap-1 pb-1.5 border-b border-[#222C40]">
-            <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[#F8FAFC]">
+          <div className="flex items-center justify-between gap-1 pb-1.5 border-b border-[var(--border)]">
+            <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[var(--text-main)]">
               1px Rig Nudge
             </span>
             <div className="flex items-center gap-1">
@@ -335,8 +336,8 @@ export const PixiViewport: React.FC = () => {
                 onClick={() => setNudgeStep(1)}
                 className={`px-1.5 py-0.5 rounded-[2px] font-mono text-[10px] border transition-colors ${
                   nudgeStep === 1
-                    ? 'bg-[#8B5CF6] border-[#8B5CF6] text-[#F8FAFC]'
-                    : 'bg-[#070A10] border-[#222C40] text-[#94A3B8]'
+                    ? 'bg-[var(--accent)] border-[var(--accent)] text-[var(--on-accent)]'
+                    : 'bg-[var(--bg-app)] border-[var(--border)] text-[var(--text-muted)]'
                 }`}
               >
                 1px
@@ -346,8 +347,8 @@ export const PixiViewport: React.FC = () => {
                 onClick={() => setNudgeStep(10)}
                 className={`px-1.5 py-0.5 rounded-[2px] font-mono text-[10px] border transition-colors ${
                   nudgeStep === 10
-                    ? 'bg-[#8B5CF6] border-[#8B5CF6] text-[#F8FAFC]'
-                    : 'bg-[#070A10] border-[#222C40] text-[#94A3B8]'
+                    ? 'bg-[var(--accent)] border-[var(--accent)] text-[var(--on-accent)]'
+                    : 'bg-[var(--bg-app)] border-[var(--border)] text-[var(--text-muted)]'
                 }`}
               >
                 10px
@@ -356,7 +357,7 @@ export const PixiViewport: React.FC = () => {
                 type="button"
                 onClick={() => setShowCanvasNudgePad(false)}
                 aria-label="Close canvas nudge pad"
-                className="w-6 h-6 flex items-center justify-center rounded-[2px] bg-[#070A10] border border-[#222C40] text-[#94A3B8] hover:text-[#F8FAFC]"
+                className="w-6 h-6 flex items-center justify-center rounded-[2px] bg-[var(--bg-app)] border border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--text-main)]"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
@@ -364,17 +365,17 @@ export const PixiViewport: React.FC = () => {
           </div>
 
           {/* Position vs Anchor Pivot Target Selector */}
-          <div className="grid grid-cols-2 gap-1 p-0.5 rounded-[2px] bg-[#070A10] border border-[#222C40]">
+          <div className="grid grid-cols-2 gap-1 p-0.5 rounded-[2px] bg-[var(--bg-app)] border border-[var(--border)]">
             <button
               type="button"
               onClick={() => setNudgeTarget('pos')}
               className={`min-h-[28px] rounded-[2px] text-[10px] font-mono font-semibold flex items-center justify-center gap-1 transition-colors ${
                 nudgeTarget === 'pos' && activeTool !== 'anchor'
-                  ? 'bg-[#141C2B] text-[#F8FAFC] border border-[#8B5CF6]/60'
-                  : 'text-[#94A3B8]'
+                  ? 'bg-[var(--bg-elevated)] text-[var(--text-main)] border border-[var(--accent)]/60'
+                  : 'text-[var(--text-muted)]'
               }`}
             >
-              <Move className="w-3 h-3 text-[#8B5CF6]" />
+              <Move className="w-3 h-3 text-[var(--accent)]" />
               Layer Pos
             </button>
             <button
@@ -382,11 +383,11 @@ export const PixiViewport: React.FC = () => {
               onClick={() => setNudgeTarget('pivot')}
               className={`min-h-[28px] rounded-[2px] text-[10px] font-mono font-semibold flex items-center justify-center gap-1 transition-colors ${
                 nudgeTarget === 'pivot' || activeTool === 'anchor'
-                  ? 'bg-[#141C2B] text-[#FBBF24] border border-[#FBBF24]/60'
-                  : 'text-[#94A3B8]'
+                  ? 'bg-[var(--bg-elevated)] text-[var(--amber)] border border-[var(--amber)]/60'
+                  : 'text-[var(--text-muted)]'
               }`}
             >
-              <Crosshair className="w-3 h-3 text-[#FBBF24]" />
+              <Crosshair className="w-3 h-3 text-[var(--amber)]" />
               Pivot
             </button>
           </div>
@@ -399,7 +400,7 @@ export const PixiViewport: React.FC = () => {
               disabled={!selectedLayer || selectedLayer.locked}
               onClick={() => handleCanvasNudge(0, -nudgeStep)}
               aria-label={`Canvas nudge up ${nudgeStep}px`}
-              className="min-h-[42px] min-w-[42px] flex items-center justify-center rounded-[2px] bg-[#141C2B] hover:bg-[#8B5CF6] active:bg-[#8B5CF6] border border-[#222C40] text-[#F8FAFC] disabled:opacity-35 transition-colors"
+              className="min-h-[42px] min-w-[42px] flex items-center justify-center rounded-[2px] bg-[var(--bg-elevated)] hover:bg-[var(--accent)] active:bg-[var(--accent)] border border-[var(--border)] text-[var(--on-accent)] disabled:opacity-35 transition-colors"
             >
               <ChevronUp className="w-5 h-5" />
             </button>
@@ -410,7 +411,7 @@ export const PixiViewport: React.FC = () => {
               disabled={!selectedLayer || selectedLayer.locked}
               onClick={() => handleCanvasNudge(-nudgeStep, 0)}
               aria-label={`Canvas nudge left ${nudgeStep}px`}
-              className="min-h-[42px] min-w-[42px] flex items-center justify-center rounded-[2px] bg-[#141C2B] hover:bg-[#8B5CF6] active:bg-[#8B5CF6] border border-[#222C40] text-[#F8FAFC] disabled:opacity-35 transition-colors"
+              className="min-h-[42px] min-w-[42px] flex items-center justify-center rounded-[2px] bg-[var(--bg-elevated)] hover:bg-[var(--accent)] active:bg-[var(--accent)] border border-[var(--border)] text-[var(--on-accent)] disabled:opacity-35 transition-colors"
             >
               <ChevronLeft className="w-5 h-5" />
             </button>
@@ -440,7 +441,7 @@ export const PixiViewport: React.FC = () => {
               }}
               aria-label="Center selected layer or pivot"
               title="Center selected layer or pivot"
-              className="min-h-[42px] min-w-[42px] flex items-center justify-center rounded-[2px] bg-[#070A10] hover:bg-[#141C2B] border border-[#222C40] text-[#94A3B8] hover:text-[#F8FAFC] disabled:opacity-35 transition-colors"
+              className="min-h-[42px] min-w-[42px] flex items-center justify-center rounded-[2px] bg-[var(--bg-app)] hover:bg-[var(--bg-elevated)] border border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--text-main)] disabled:opacity-35 transition-colors"
             >
               <RotateCcw className="w-3.5 h-3.5" />
             </button>
@@ -449,7 +450,7 @@ export const PixiViewport: React.FC = () => {
               disabled={!selectedLayer || selectedLayer.locked}
               onClick={() => handleCanvasNudge(nudgeStep, 0)}
               aria-label={`Canvas nudge right ${nudgeStep}px`}
-              className="min-h-[42px] min-w-[42px] flex items-center justify-center rounded-[2px] bg-[#141C2B] hover:bg-[#8B5CF6] active:bg-[#8B5CF6] border border-[#222C40] text-[#F8FAFC] disabled:opacity-35 transition-colors"
+              className="min-h-[42px] min-w-[42px] flex items-center justify-center rounded-[2px] bg-[var(--bg-elevated)] hover:bg-[var(--accent)] active:bg-[var(--accent)] border border-[var(--border)] text-[var(--on-accent)] disabled:opacity-35 transition-colors"
             >
               <ChevronRight className="w-5 h-5" />
             </button>
@@ -460,7 +461,7 @@ export const PixiViewport: React.FC = () => {
               disabled={!selectedLayer || selectedLayer.locked}
               onClick={() => handleCanvasNudge(0, nudgeStep)}
               aria-label={`Canvas nudge down ${nudgeStep}px`}
-              className="min-h-[42px] min-w-[42px] flex items-center justify-center rounded-[2px] bg-[#141C2B] hover:bg-[#8B5CF6] active:bg-[#8B5CF6] border border-[#222C40] text-[#F8FAFC] disabled:opacity-35 transition-colors"
+              className="min-h-[42px] min-w-[42px] flex items-center justify-center rounded-[2px] bg-[var(--bg-elevated)] hover:bg-[var(--accent)] active:bg-[var(--accent)] border border-[var(--border)] text-[var(--on-accent)] disabled:opacity-35 transition-colors"
             >
               <ChevronDown className="w-5 h-5" />
             </button>
@@ -473,13 +474,13 @@ export const PixiViewport: React.FC = () => {
       {focusMode ? (
         <div
           data-testid="focus-mode-bar"
-          className="absolute bottom-5 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2 px-3 py-1.5 rounded-[2px] bg-[#0D121D] border border-[#222C40] shadow-2xl"
+          className="absolute bottom-5 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2 px-3 py-1.5 rounded-[2px] bg-[var(--bg-panel)] border border-[var(--border)] shadow-2xl"
         >
           <button
             type="button"
             onClick={togglePlay}
             aria-label={isPlaying ? 'Pause animation preview' : 'Play animation preview'}
-            className="min-h-[44px] px-4 rounded-[2px] bg-[#8B5CF6] hover:bg-[#7C3AED] border border-[#A78BFA]/40 qamar-active-glow text-xs font-semibold text-[#F8FAFC] inline-flex items-center gap-1.5 transition-all"
+            className="min-h-[44px] px-4 rounded-[2px] bg-[var(--accent)] hover:bg-[var(--accent-strong)] border border-[var(--accent-soft)]/40 qamar-active-glow text-xs font-semibold text-[var(--on-accent)] inline-flex items-center gap-1.5 transition-all"
           >
             {isPlaying ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
             {isPlaying ? 'Pause' : 'Play'}
@@ -490,7 +491,7 @@ export const PixiViewport: React.FC = () => {
               if (activeComp) resetView(activeComp.width, activeComp.height);
             }}
             aria-label="Reset canvas view"
-            className="min-h-[44px] px-3 rounded-[2px] bg-[#141C2B] hover:bg-[#222C40] border border-[#222C40] text-xs font-medium text-[#F8FAFC] whitespace-nowrap transition-colors"
+            className="min-h-[44px] px-3 rounded-[2px] bg-[var(--bg-elevated)] hover:bg-[var(--border)] border border-[var(--border)] text-xs font-medium text-[var(--text-main)] whitespace-nowrap transition-colors"
           >
             Fit
           </button>
@@ -498,109 +499,66 @@ export const PixiViewport: React.FC = () => {
             type="button"
             onClick={toggleFocusMode}
             aria-label="Exit focus mode"
-            className="min-h-[44px] px-3.5 rounded-[2px] bg-[#141C2B] hover:bg-[#222C40] border border-[#222C40] text-xs font-medium text-[#F8FAFC] inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
+            className="min-h-[44px] px-3.5 rounded-[2px] bg-[var(--bg-elevated)] hover:bg-[var(--border)] border border-[var(--border)] text-xs font-medium text-[var(--text-main)] inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
           >
-            <Minimize2 className="w-3.5 h-3.5 text-[#8B5CF6]" />
+            <Minimize2 className="w-3.5 h-3.5 text-[var(--accent)]" />
             Exit Focus
           </button>
         </div>
       ) : (
-        /* Obsidian Studio Floating Viewport Controls & Precision Nudge Toggle */
-        <div
-          className="absolute bottom-2.5 left-2.5 right-2.5 z-10 flex items-center justify-between gap-2 pointer-events-none"
-          aria-label="Viewport navigation controls"
-        >
-          <div className="pointer-events-auto flex items-center gap-1 px-1.5 py-1 rounded-[2px] bg-[#0D121D]/95 border border-[#222C40] shadow-lg">
+        /* Minimal corner controls: Play/Pause + Fit (left), Nudge D-Pad + Add Layer (right) */
+        <>
+          <div
+            className="absolute bottom-2 left-2 z-10 flex items-center gap-1"
+            aria-label="Playback and view controls"
+          >
             <button
               type="button"
-              onClick={() => zoomBy(1 / 1.2)}
-              aria-label="Zoom out"
-              title="Zoom out"
-              className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-[2px] border border-transparent hover:border-[#222C40] text-[#94A3B8] hover:text-[#F8FAFC] hover:bg-[#141C2B] transition-colors"
+              onClick={togglePlay}
+              aria-label={isPlaying ? 'Pause animation preview' : 'Play animation preview'}
+              className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-[2px] bg-[var(--accent)] border border-[var(--accent)] text-[var(--on-accent)]"
             >
-              <Minus className="w-4 h-4" />
+              {isPlaying ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
             </button>
-
-            <span
-              className="px-1 font-mono text-xs text-[#F8FAFC] min-w-[44px] text-center"
-              data-testid="viewport-zoom-readout"
-            >
-              {Math.round(zoom * 100)}%
-            </span>
-
-            <button
-              type="button"
-              onClick={() => zoomBy(1.2)}
-              aria-label="Zoom in"
-              title="Zoom in"
-              className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-[2px] border border-transparent hover:border-[#222C40] text-[#94A3B8] hover:text-[#F8FAFC] hover:bg-[#141C2B] transition-colors"
-            >
-              <Plus className="w-4 h-4" />
-            </button>
-
-            <div className="hidden sm:block w-px h-5 bg-[#222C40] mx-0.5" />
-
-            <button
-              type="button"
-              onClick={() => rotateBy(-15)}
-              aria-label="Rotate canvas counter-clockwise"
-              title="Rotate canvas -15°"
-              className="hidden sm:flex min-h-[36px] min-w-[36px] items-center justify-center rounded-[2px] border border-transparent hover:border-[#222C40] text-[#94A3B8] hover:text-[#F8FAFC] hover:bg-[#141C2B] transition-colors"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-            </button>
-
-            <span
-              className="hidden sm:inline-block px-1 font-mono text-xs text-[#94A3B8] min-w-[38px] text-center"
-              data-testid="viewport-rotation-readout"
-            >
-              {Math.round(rotation)}°
-            </span>
-
-            <button
-              type="button"
-              onClick={() => rotateBy(15)}
-              aria-label="Rotate canvas clockwise"
-              title="Rotate canvas +15°"
-              className="hidden sm:flex min-h-[36px] min-w-[36px] items-center justify-center rounded-[2px] border border-transparent hover:border-[#222C40] text-[#94A3B8] hover:text-[#F8FAFC] hover:bg-[#141C2B] transition-colors"
-            >
-              <RotateCw className="w-3.5 h-3.5" />
-            </button>
-
-            <div className="w-px h-5 bg-[#222C40] mx-0.5" />
-
             <button
               type="button"
               onClick={() => {
                 if (activeComp) resetView(activeComp.width, activeComp.height);
               }}
-              aria-label="Reset View"
-              title="Reset view (fit & straighten)"
-              className="min-h-[36px] px-2 flex items-center gap-1 rounded-[2px] border border-transparent hover:border-[#222C40] text-xs font-medium text-[#F8FAFC] hover:bg-[#141C2B] transition-colors whitespace-nowrap"
+              aria-label="Fit view"
+              title="Fit & straighten view"
+              className="min-h-[40px] px-2 flex items-center gap-1.5 rounded-[2px] bg-[var(--bg-panel)]/95 border border-[var(--border)] text-[var(--text-main)]"
             >
-              <Maximize2 className="w-3.5 h-3.5 text-[#8B5CF6]" />
-              <span className="hidden xs:inline">Reset View</span>
+              <Maximize2 className="w-3.5 h-3.5 text-[var(--accent)]" />
+              <span
+                className="font-mono tabular-nums text-[10px] text-[var(--text-muted)]"
+                data-testid="viewport-zoom-readout"
+              >
+                {Math.round(zoom * 100)}%
+                {Math.round(rotation) !== 0 && ` · ${Math.round(rotation)}°`}
+              </span>
             </button>
           </div>
 
-          {/* Toggleable Corner Precision Nudge Pad Button */}
-          <button
-            type="button"
-            onClick={toggleCanvasNudgePad}
-            aria-label="Toggle Precision Nudge Pad"
-            aria-pressed={showCanvasNudgePad}
-            data-testid="toggle-canvas-nudge-pad"
-            title="Toggle 1px Precision Nudge Pad over canvas corner"
-            className={`pointer-events-auto min-h-[40px] px-2.5 rounded-[2px] border text-xs font-mono font-semibold inline-flex items-center gap-1.5 shadow-lg transition-colors ${
-              showCanvasNudgePad
-                ? 'bg-[#8B5CF6] border-[#A78BFA] text-[#F8FAFC] qamar-active-glow'
-                : 'bg-[#0D121D]/95 border-[#222C40] text-[#F8FAFC] hover:bg-[#141C2B]'
-            }`}
-          >
-            <Crosshair className="w-3.5 h-3.5 text-[#FBBF24]" />
-            <span>1px Nudge</span>
-          </button>
-        </div>
+          <div className="absolute bottom-2 right-2 z-10 flex items-center gap-1">
+            <button
+              type="button"
+              onClick={toggleCanvasNudgePad}
+              aria-label="Toggle 1px nudge D-pad"
+              aria-pressed={showCanvasNudgePad}
+              data-testid="toggle-canvas-nudge-pad"
+              title="1px Nudge D-Pad"
+              className={`min-h-[40px] min-w-[40px] flex items-center justify-center rounded-[2px] border transition-colors ${
+                showCanvasNudgePad
+                  ? 'bg-[var(--accent)] border-[var(--accent)] text-[var(--on-accent)]'
+                  : 'bg-[var(--bg-panel)]/95 border-[var(--border)] text-[var(--text-main)]'
+              }`}
+            >
+              <Move className="w-4 h-4" />
+            </button>
+            <AddLayerMenu />
+          </div>
+        </>
       )}
     </div>
   );

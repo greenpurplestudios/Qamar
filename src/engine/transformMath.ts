@@ -62,22 +62,27 @@ export function applyMatrixToPoint(m: Mat2D, p: Point2D): Point2D {
 }
 
 /**
- * Matches PixiJS Container local transform:
- * T(x, y) * R(rotation) * S(scaleX, scaleY) * T(-anchorX, -anchorY)
+ * Matches PixiJS Container local transform (including skew):
+ * T(x, y) * R(rotation) * K(skewX, skewY) * S(scaleX, scaleY) * T(-anchorX, -anchorY)
+ * using Pixi's convention a = cos(r + ky) * sx, b = sin(r + ky) * sx,
+ * c = -sin(r - kx) * sy, d = cos(r - kx) * sy.
  */
-export function buildLocalMatrix(t: LayerTransform): Mat2D {
+export function buildLinearPart(t: LayerTransform): { a: number; b: number; c: number; d: number } {
   const rad = t.rotation * DEG_TO_RAD;
-  const cos = Math.cos(rad);
-  const sin = Math.sin(rad);
+  const kx = (t.skewX ?? 0) * DEG_TO_RAD;
+  const ky = (t.skewY ?? 0) * DEG_TO_RAD;
+  return {
+    a: Math.cos(rad + ky) * t.scaleX,
+    b: Math.sin(rad + ky) * t.scaleX,
+    c: -Math.sin(rad - kx) * t.scaleY,
+    d: Math.cos(rad - kx) * t.scaleY,
+  };
+}
 
-  const a = cos * t.scaleX;
-  const b = sin * t.scaleX;
-  const c = -sin * t.scaleY;
-  const d = cos * t.scaleY;
-
+export function buildLocalMatrix(t: LayerTransform): Mat2D {
+  const { a, b, c, d } = buildLinearPart(t);
   const tx = t.x - (a * t.anchorX + c * t.anchorY);
   const ty = t.y - (b * t.anchorX + d * t.anchorY);
-
   return { a, b, c, d, tx, ty };
 }
 
@@ -154,11 +159,16 @@ export function decomposeMatrixToTransform(
   const scaleY = Math.hypot(m.c, m.d) * scaleYSign;
 
   const rotation = Math.atan2(m.b, m.a) * RAD_TO_DEG;
+  // Residual shear expressed as skewX (skewY is folded into rotation)
+  const safeSy = scaleY || 1;
+  const phi = Math.atan2(-m.c / safeSy, m.d / safeSy) * RAD_TO_DEG;
+  let skewX = normalizeAngle(rotation - phi);
+  if (Math.abs(skewX) < 1e-4) skewX = 0;
 
   // Position is where local (anchorX, anchorY) lands under M
   const pos = applyMatrixToPoint(m, { x: anchorX, y: anchorY });
 
-  return {
+  const result: LayerTransform = {
     x: roundTo(pos.x, 2),
     y: roundTo(pos.y, 2),
     scaleX: roundTo(scaleX || 1, 4),
@@ -167,6 +177,11 @@ export function decomposeMatrixToTransform(
     anchorX,
     anchorY,
   };
+  if (skewX !== 0) {
+    result.skewX = roundTo(skewX, 2);
+    result.skewY = 0;
+  }
+  return result;
 }
 
 /**
@@ -201,12 +216,10 @@ export function repositionAnchorPreservingVisual(
 ): LayerTransform {
   const dx = newAnchorX - t.anchorX;
   const dy = newAnchorY - t.anchorY;
-  const rad = t.rotation * DEG_TO_RAD;
-  const cos = Math.cos(rad);
-  const sin = Math.sin(rad);
+  const { a, b, c, d } = buildLinearPart(t);
 
-  const worldDx = cos * (dx * t.scaleX) - sin * (dy * t.scaleY);
-  const worldDy = sin * (dx * t.scaleX) + cos * (dy * t.scaleY);
+  const worldDx = a * dx + c * dy;
+  const worldDy = b * dx + d * dy;
 
   return {
     ...t,

@@ -4,6 +4,7 @@ import type {
   Keyframe,
   Layer,
   LayerTransform,
+  LoopMode,
   MotionModifier,
 } from '../types/qamar';
 import { roundTo } from './transformMath';
@@ -16,36 +17,55 @@ export const DEFAULT_EASING_CURVE: EasingCurve = {
   damping: 0.35,
 };
 
+/**
+ * One-tap easing presets shown in the keyframe graph editor.
+ * The first six are the core Alight Motion-style presets.
+ */
 export const EASING_PRESETS: Record<string, { label: string; curve: EasingCurve }> = {
-  easeInOut: {
-    label: 'Ease In-Out',
-    curve: { kind: 'cubicBezier', bezier: [0.42, 0, 0.58, 1], frequency: 2, amplitude: 0.5, damping: 0.35 },
-  },
-  snappyOut: {
-    label: 'Snappy Out',
-    curve: { kind: 'cubicBezier', bezier: [0.16, 1, 0.3, 1], frequency: 2, amplitude: 0.5, damping: 0.35 },
-  },
   linear: {
     label: 'Linear',
     curve: { kind: 'linear', bezier: [0.25, 0.25, 0.75, 0.75], frequency: 1, amplitude: 0.5, damping: 0 },
   },
-  bounce: {
-    label: 'Bounce',
-    curve: { kind: 'bounce', bezier: [0.42, 0, 0.58, 1], frequency: 3, amplitude: 0.75, damping: 0.45 },
+  easeIn: {
+    label: 'Ease In',
+    curve: { kind: 'cubicBezier', bezier: [0.42, 0, 1, 1], frequency: 2, amplitude: 0.5, damping: 0.35 },
   },
-  elastic: {
-    label: 'Elastic',
-    curve: { kind: 'elastic', bezier: [0.42, 0, 0.58, 1], frequency: 2.5, amplitude: 0.65, damping: 0.45 },
+  easeOut: {
+    label: 'Ease Out',
+    curve: { kind: 'cubicBezier', bezier: [0, 0, 0.58, 1], frequency: 2, amplitude: 0.5, damping: 0.35 },
   },
-  sineWave: {
-    label: 'Sine Wave',
-    curve: { kind: 'sineWave', bezier: [0.42, 0, 0.58, 1], frequency: 3, amplitude: 0.6, damping: 0.25 },
+  easeInOut: {
+    label: 'Ease In-Out',
+    curve: { kind: 'cubicBezier', bezier: [0.42, 0, 0.58, 1], frequency: 2, amplitude: 0.5, damping: 0.35 },
   },
   overshoot: {
     label: 'Overshoot',
     curve: { kind: 'overshoot', bezier: [0.34, 1.56, 0.64, 1], frequency: 1, amplitude: 0.85, damping: 0.35 },
   },
+  elastic: {
+    label: 'Elastic',
+    curve: { kind: 'elastic', bezier: [0.42, 0, 0.58, 1], frequency: 2.5, amplitude: 0.65, damping: 0.45 },
+  },
+  bounce: {
+    label: 'Bounce',
+    curve: { kind: 'bounce', bezier: [0.42, 0, 0.58, 1], frequency: 3, amplitude: 0.75, damping: 0.45 },
+  },
+  snappyOut: {
+    label: 'Snappy Out',
+    curve: { kind: 'cubicBezier', bezier: [0.16, 1, 0.3, 1], frequency: 2, amplitude: 0.5, damping: 0.35 },
+  },
+  sineWave: {
+    label: 'Sine Wave',
+    curve: { kind: 'sineWave', bezier: [0.42, 0, 0.58, 1], frequency: 3, amplitude: 0.6, damping: 0.25 },
+  },
 };
+
+export const LOOP_MODE_OPTIONS: Array<{ value: LoopMode; label: string }> = [
+  { value: 'none', label: 'Hold' },
+  { value: 'loop', label: 'Loop' },
+  { value: 'pingpong', label: 'Ping-Pong' },
+  { value: 'oscillate', label: 'Oscillate' },
+];
 
 export const ANIMATABLE_PROPERTIES: AnimatableProperty[] = [
   'x',
@@ -53,6 +73,8 @@ export const ANIMATABLE_PROPERTIES: AnimatableProperty[] = [
   'scaleX',
   'scaleY',
   'rotation',
+  'skewX',
+  'skewY',
   'opacity',
   'anchorX',
   'anchorY',
@@ -186,17 +208,45 @@ export function sortKeyframes(kfs: Keyframe[]): Keyframe[] {
 }
 
 /**
+ * Maps a timeline frame into the keyed span [first, last] according to a loop mode.
+ * Frames before the last keyframe (or with fewer than 2 keys) are returned untouched.
+ */
+export function applyLoopModeToFrame(
+  frame: number,
+  firstFrame: number,
+  lastFrame: number,
+  mode: LoopMode | undefined
+): number {
+  if (!mode || mode === 'none') return frame;
+  const span = lastFrame - firstFrame;
+  if (span <= 0 || frame <= lastFrame) return frame;
+  const rel = frame - firstFrame;
+  if (mode === 'loop') {
+    return firstFrame + (rel % span);
+  }
+  if (mode === 'pingpong') {
+    const cycle = rel % (span * 2);
+    return firstFrame + (cycle <= span ? cycle : span * 2 - cycle);
+  }
+  // oscillate: smooth sinusoidal back-and-forth between first and last keyframe
+  const phase = (rel / span) * Math.PI;
+  return firstFrame + (span * (1 - Math.cos(phase))) / 2;
+}
+
+/**
  * Evaluates a single animated property track at `frame`.
  */
 export function evaluatePropertyAtFrame(
   baseValue: number,
   keyframes: Keyframe[] | undefined,
-  frame: number
+  frame: number,
+  loopMode?: LoopMode
 ): number {
   if (!keyframes || keyframes.length === 0) return baseValue;
   const sorted = sortKeyframes(keyframes);
-  if (frame <= sorted[0].frame) return sorted[0].value;
   const last = sorted[sorted.length - 1];
+  frame = applyLoopModeToFrame(frame, sorted[0].frame, last.frame, loopMode);
+  if (frame <= sorted[0].frame) return sorted[0].value;
   if (frame >= last.frame) return last.value;
 
   for (let i = 0; i < sorted.length - 1; i++) {
@@ -211,6 +261,15 @@ export function evaluatePropertyAtFrame(
     }
   }
   return baseValue;
+}
+
+/**
+ * Whether a layer is visible at a frame according to its in/out duration bar.
+ */
+export function isLayerActiveAtFrame(layer: Layer, frame: number): boolean {
+  const inF = layer.inFrame ?? 0;
+  const outF = layer.outFrame ?? Number.POSITIVE_INFINITY;
+  return frame >= inF && frame <= outF;
 }
 
 /**
@@ -283,7 +342,7 @@ export function getLayerPropertyValue(
   prop: AnimatableProperty
 ): number {
   if (prop === 'opacity') return layer.opacity;
-  return layer.transform[prop];
+  return layer.transform[prop] ?? 0;
 }
 
 /**
@@ -296,15 +355,21 @@ export function evaluateLayerAtFrame(
   fps: number
 ): { transform: LayerTransform; opacity: number } {
   const kfs = layer.keyframes;
+  const loops = layer.loopModes;
+  const t = layer.transform;
+  const ev = (prop: AnimatableProperty, base: number) =>
+    evaluatePropertyAtFrame(base, kfs?.[prop], frame, loops?.[prop]);
   const keyframedTransform: LayerTransform = {
-    x: evaluatePropertyAtFrame(layer.transform.x, kfs?.x, frame),
-    y: evaluatePropertyAtFrame(layer.transform.y, kfs?.y, frame),
-    scaleX: evaluatePropertyAtFrame(layer.transform.scaleX, kfs?.scaleX, frame),
-    scaleY: evaluatePropertyAtFrame(layer.transform.scaleY, kfs?.scaleY, frame),
-    rotation: evaluatePropertyAtFrame(layer.transform.rotation, kfs?.rotation, frame),
-    anchorX: evaluatePropertyAtFrame(layer.transform.anchorX, kfs?.anchorX, frame),
-    anchorY: evaluatePropertyAtFrame(layer.transform.anchorY, kfs?.anchorY, frame),
+    x: ev('x', t.x),
+    y: ev('y', t.y),
+    scaleX: ev('scaleX', t.scaleX),
+    scaleY: ev('scaleY', t.scaleY),
+    rotation: ev('rotation', t.rotation),
+    anchorX: ev('anchorX', t.anchorX),
+    anchorY: ev('anchorY', t.anchorY),
   };
+  if (t.skewX !== undefined || kfs?.skewX?.length) keyframedTransform.skewX = ev('skewX', t.skewX ?? 0);
+  if (t.skewY !== undefined || kfs?.skewY?.length) keyframedTransform.skewY = ev('skewY', t.skewY ?? 0);
 
   const finalTransform = applyMotionModifiers(
     keyframedTransform,
@@ -314,7 +379,7 @@ export function evaluateLayerAtFrame(
   );
   const finalOpacity = Math.max(
     0,
-    Math.min(1, evaluatePropertyAtFrame(layer.opacity, kfs?.opacity, frame))
+    Math.min(1, ev('opacity', layer.opacity))
   );
 
   return { transform: finalTransform, opacity: finalOpacity };

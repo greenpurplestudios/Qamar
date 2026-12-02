@@ -55,7 +55,7 @@ export const QamarLogo: React.FC<QamarLogoProps> = ({
 
       <div className="flex items-center gap-2 shrink-0">
         <span
-          className={`font-display font-bold tracking-tight text-[#F8FAFC] whitespace-nowrap ${
+          className={`font-display font-bold tracking-tight text-[var(--text-main)] whitespace-nowrap ${
             size === 'sm' ? 'text-base' : 'text-lg'
           }`}
         >
@@ -66,7 +66,7 @@ export const QamarLogo: React.FC<QamarLogoProps> = ({
           <span
             className={`${
               hidePillOnMobile ? 'hidden lg:inline-flex' : 'inline-flex'
-            } items-center px-2 py-0.5 rounded-[2px] text-[11px] font-mono font-medium tracking-wide bg-[#141C2B] border border-[#222C40] text-[#C4B5FD] whitespace-nowrap`}
+            } items-center px-2 py-0.5 rounded-[2px] text-[11px] font-mono font-medium tracking-wide bg-[var(--bg-elevated)] border border-[var(--border)] text-[var(--accent-soft)] whitespace-nowrap`}
           >
             Built for Maryam
           </span>
