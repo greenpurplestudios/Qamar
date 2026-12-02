@@ -15,6 +15,7 @@ import {
 import type { ToolType } from '../types/qamar';
 import { useToolStore } from '../store/useToolStore';
 import { useProjectStore } from '../store/useProjectStore';
+import { t } from '../i18n';
 
 interface ToolItem {
   id: ToolType;
@@ -60,7 +61,7 @@ export const ToolRail: React.FC = () => {
       data-testid="studio-tool-rail"
       data-side={toolRailSide}
       role="toolbar"
-      aria-label="Studio tools"
+      aria-label={t("Studio tools")}
       aria-orientation="vertical"
       className={`absolute top-2 bottom-14 z-20 flex flex-col pointer-events-none ${
         isRight ? 'right-1.5 items-end' : 'left-1.5 items-start'
@@ -70,8 +71,8 @@ export const ToolRail: React.FC = () => {
         <button
           type="button"
           onClick={toggleCollapsed}
-          aria-label="Expand tool rail"
-          title={`${active.label} — expand tools`}
+          aria-label={t("Expand tool rail")}
+          title={`${t(active.label)} — ${t("Expand tool rail")}`}
           className="pointer-events-auto w-10 min-h-[44px] flex flex-col items-center justify-center gap-0.5 rounded-[2px] border border-[var(--border)] bg-[var(--bg-panel)] text-[var(--text-main)]"
         >
           {active.icon}
@@ -86,9 +87,9 @@ export const ToolRail: React.FC = () => {
                 key={tool.id}
                 type="button"
                 onClick={() => setActiveTool(tool.id)}
-                aria-label={tool.label}
+                aria-label={t(tool.label)}
                 aria-pressed={isActive}
-                title={`${tool.label} (${tool.shortcut})`}
+                title={`${t(tool.label)} (${tool.shortcut})`}
                 className={`${btn} ${
                   isActive
                     ? 'bg-[var(--accent)] border-[var(--accent)] text-[var(--on-accent)]'
@@ -108,8 +109,8 @@ export const ToolRail: React.FC = () => {
               addTextLayer();
               setActiveTool('select');
             }}
-            aria-label="Add text layer"
-            title="Add Text Layer"
+            aria-label={t("Add text layer")}
+            title={t("Add Text Layer")}
             className={`${btn} border-transparent text-[var(--text-muted)] hover:text-[var(--text-main)] hover:border-[var(--border)]`}
           >
             <Type className="w-[18px] h-[18px]" />
@@ -120,19 +121,19 @@ export const ToolRail: React.FC = () => {
             onClick={toggleToolRailSide}
             data-testid="handedness-toggle"
             aria-label={`Dock tool rail on the ${isRight ? 'left' : 'right'} edge`}
-            title="Handedness: dock rail Left / Right"
+            title={t("Handedness: dock rail Left / Right")}
             className={`${btn} border-[var(--border)] font-mono text-[10px] font-bold`}
           >
-            <span className={!isRight ? 'text-[var(--amber)]' : 'text-[var(--text-muted)]'}>L</span>
+            <span className={!isRight ? 'text-[var(--amber)]' : 'text-[var(--text-muted)]'}>{t("L")}</span>
             <span className="text-[var(--border)] mx-px">/</span>
-            <span className={isRight ? 'text-[var(--amber)]' : 'text-[var(--text-muted)]'}>R</span>
+            <span className={isRight ? 'text-[var(--amber)]' : 'text-[var(--text-muted)]'}>{t("R")}</span>
           </button>
 
           <button
             type="button"
             onClick={toggleCollapsed}
-            aria-label="Collapse tool rail"
-            title="Collapse tool rail"
+            aria-label={t("Collapse tool rail")}
+            title={t("Collapse tool rail")}
             className={`${btn} min-h-[30px] border-transparent text-[var(--text-muted)] hover:text-[var(--text-main)]`}
           >
             <CollapseIcon className="w-4 h-4" />

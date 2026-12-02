@@ -73,6 +73,23 @@
     user-select: text;
   }
 
+  /* Arabic UI typography (Cairo for UI, Noto Kufi fallback) */
+  :root[lang='ar'] body,
+  :root[lang='ar'] .font-display {
+    font-family: 'Cairo', 'Noto Kufi Arabic', 'DM Sans', sans-serif;
+  }
+
+  /* Arabic letters must join: never apply letter-spacing in Arabic UI */
+  :root[lang='ar'] .qamar-micro,
+  :root[lang='ar'] [class*='tracking-'] {
+    letter-spacing: 0 !important;
+  }
+
+  /* Keep tabular Latin digits, but render Arabic glyphs with Cairo instead of a mono fallback */
+  :root[lang='ar'] .font-mono {
+    font-family: 'JetBrains Mono', 'Cairo', ui-monospace, monospace;
+  }
+
   .qamar-safe-area {
     padding-top: env(safe-area-inset-top, 0px);
     padding-right: env(safe-area-inset-right, 0px);

@@ -50,6 +50,8 @@ import {
   SHADER_EFFECT_LIST,
 } from '../engine/shaderFilters';
 import { DEFAULT_TEXT_STYLE, QAMAR_FONTS } from '../engine/textRenderer';
+import { ColorField } from './ColorPicker';
+import { t, useLang } from '../i18n';
 
 function sliderPct(value: number, min: number, max: number): string {
   const pct = ((value - min) / Math.max(1e-5, max - min)) * 100;
@@ -197,7 +199,7 @@ const NumericStepper: React.FC<StepperRowProps> = ({
             {label}
           </label>
           <span className="font-mono text-[9px] uppercase tracking-wider text-[var(--text-muted)] px-1 py-0.5 rounded-[2px] bg-[var(--bg-elevated)] border border-[var(--border)] shrink-0">
-            ‹ Scrub ›
+            {t("‹ Scrub ›")}
           </span>
         </div>
 
@@ -361,12 +363,13 @@ const ToggleRow: React.FC<{
           : 'border-[var(--border)] text-[var(--text-muted)]'
       }`}
     >
-      {active ? 'ON' : 'OFF'}
+      {active ? t('ON') : t('OFF')}
     </span>
   </button>
 );
 
 export const InspectorPanel: React.FC = () => {
+  const { dir } = useLang();
   const activeTool = useToolStore((s) => s.activeTool);
   const setActiveTool = useToolStore((s) => s.setActiveTool);
   const brush = useToolStore((s) => s.brush);
@@ -451,7 +454,7 @@ export const InspectorPanel: React.FC = () => {
           <div className="flex items-center gap-2 min-w-0">
             <Waves className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />
             <span className="text-xs font-semibold text-[var(--text-main)] truncate">
-              {title}
+              {t(title)}
             </span>
           </div>
           <div className="flex items-center gap-1.5 shrink-0">
@@ -468,7 +471,7 @@ export const InspectorPanel: React.FC = () => {
                   : 'bg-[var(--bg-app)] border-[var(--border)] text-[var(--text-muted)]'
               }`}
             >
-              {mod.enabled ? 'On' : 'Off'}
+              {mod.enabled ? t('On') : t('Off')}
             </button>
             <button
               type="button"
@@ -485,7 +488,7 @@ export const InspectorPanel: React.FC = () => {
           <div className="space-y-2.5">
             <QamarSliderRow
               id={`${mod.id}-freq`}
-              label="Frequency"
+              label={t("Frequency")}
               value={mod.frequency}
               min={0.1}
               max={4}
@@ -496,7 +499,7 @@ export const InspectorPanel: React.FC = () => {
             />
             <QamarSliderRow
               id={`${mod.id}-min`}
-              label="Min Angle"
+              label={t("Min Angle")}
               value={mod.minAngle}
               min={-90}
               max={0}
@@ -507,7 +510,7 @@ export const InspectorPanel: React.FC = () => {
             />
             <QamarSliderRow
               id={`${mod.id}-max`}
-              label="Max Angle"
+              label={t("Max Angle")}
               value={mod.maxAngle}
               min={0}
               max={90}
@@ -518,7 +521,7 @@ export const InspectorPanel: React.FC = () => {
             />
             <QamarSliderRow
               id={`${mod.id}-phase`}
-              label="Phase Offset"
+              label={t("Phase Offset")}
               value={mod.phase}
               min={-180}
               max={180}
@@ -533,7 +536,7 @@ export const InspectorPanel: React.FC = () => {
         {mod.type === 'oscillate' && (
           <div className="space-y-2.5">
             <div className="flex items-center justify-between text-xs">
-              <span className="text-[var(--text-muted)]">Axis</span>
+              <span className="text-[var(--text-muted)]">{t("Axis")}</span>
               <div className="flex items-center gap-1 bg-[var(--bg-app)] p-0.5 rounded-[2px] border border-[var(--border)]">
                 {(['y', 'x', 'both'] as const).map((axis) => (
                   <button
@@ -553,7 +556,7 @@ export const InspectorPanel: React.FC = () => {
             </div>
             <QamarSliderRow
               id={`${mod.id}-freq`}
-              label="Frequency"
+              label={t("Frequency")}
               value={mod.frequency}
               min={0.1}
               max={4}
@@ -564,7 +567,7 @@ export const InspectorPanel: React.FC = () => {
             />
             <QamarSliderRow
               id={`${mod.id}-amp`}
-              label="Amplitude"
+              label={t("Amplitude")}
               value={mod.amplitude}
               min={2}
               max={160}
@@ -575,7 +578,7 @@ export const InspectorPanel: React.FC = () => {
             />
             <QamarSliderRow
               id={`${mod.id}-phase`}
-              label="Phase Offset"
+              label={t("Phase Offset")}
               value={mod.phase}
               min={-180}
               max={180}
@@ -591,7 +594,7 @@ export const InspectorPanel: React.FC = () => {
           <div className="space-y-2.5">
             <QamarSliderRow
               id={`${mod.id}-freq`}
-              label="Speed / Freq"
+              label={t("Speed / Freq")}
               value={mod.frequency}
               min={0.5}
               max={15}
@@ -602,7 +605,7 @@ export const InspectorPanel: React.FC = () => {
             />
             <QamarSliderRow
               id={`${mod.id}-pos`}
-              label="Position Shake"
+              label={t("Position Shake")}
               value={mod.posAmplitude}
               min={0}
               max={60}
@@ -613,7 +616,7 @@ export const InspectorPanel: React.FC = () => {
             />
             <QamarSliderRow
               id={`${mod.id}-rot`}
-              label="Rotation Shake"
+              label={t("Rotation Shake")}
               value={mod.rotAmplitude}
               min={0}
               max={25}
@@ -631,7 +634,7 @@ export const InspectorPanel: React.FC = () => {
   const renderShaderCard = (fx: ShaderEffect) => {
     if (!layer) return null;
     const meta = SHADER_EFFECT_CATALOG[fx.type];
-    const evalParams = evaluateShaderEffectAtFrame(fx, currentFrame);
+    const evalParams = evaluateShaderEffectAtFrame(fx, currentFrame, activeProject.fps);
     const glowSwatches = ['#8B5CF6', '#FBBF24', '#34D399', '#38BDF8', '#F472B6', '#F8FAFC'];
 
     return (
@@ -645,9 +648,9 @@ export const InspectorPanel: React.FC = () => {
             <Sparkles className="w-3.5 h-3.5 text-[var(--mint)] shrink-0" />
             <div className="min-w-0">
               <div className="text-xs font-semibold text-[var(--text-main)] truncate">
-                {meta.label}
+                {t(meta.label)}
               </div>
-              <div className="text-[10px] text-[var(--text-muted)]">{meta.shortTag}</div>
+              <div className="text-[10px] text-[var(--text-muted)]">{t(meta.shortTag)}</div>
             </div>
           </div>
 
@@ -658,19 +661,19 @@ export const InspectorPanel: React.FC = () => {
                 updateShaderEffect(layer.id, fx.id, { enabled: !fx.enabled }, true)
               }
               aria-pressed={fx.enabled}
-              aria-label={`Toggle ${meta.label}`}
+              aria-label={`Toggle ${t(meta.label)}`}
               className={`px-2 py-0.5 rounded-[2px] text-[10px] font-semibold border transition-colors ${
                 fx.enabled
                   ? 'bg-[var(--mint)]/18 border-[var(--mint)] text-[var(--mint)]'
                   : 'bg-[var(--bg-app)] border-[var(--border)] text-[var(--text-muted)]'
               }`}
             >
-              {fx.enabled ? 'On' : 'Off'}
+              {fx.enabled ? t('On') : t('Off')}
             </button>
             <button
               type="button"
               onClick={() => removeShaderEffect(layer.id, fx.id)}
-              aria-label={`Remove ${meta.label}`}
+              aria-label={`Remove ${t(meta.label)}`}
               className="w-7 h-7 flex items-center justify-center rounded-[2px] border border-transparent hover:border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--rose)] hover:bg-[var(--bg-panel)]"
             >
               <Trash2 className="w-3.5 h-3.5" />
@@ -681,23 +684,12 @@ export const InspectorPanel: React.FC = () => {
         {/* Optional Aura / Bloom Color Picker */}
         {meta.hasColor && (
           <div className="space-y-1.5">
-            <div className="flex items-center justify-between">
-              <span className="text-xs text-[var(--text-muted)]">Glow Color</span>
-              <label className="flex items-center gap-1.5 px-2 py-0.5 rounded-[2px] bg-[var(--bg-app)] border border-[var(--border)] cursor-pointer">
-                <input
-                  type="color"
-                  aria-label={`${meta.label} color`}
-                  value={fx.color ?? meta.defaultColor ?? '#8B5CF6'}
-                  onChange={(e) =>
-                    updateShaderEffect(layer.id, fx.id, { color: e.target.value }, true)
-                  }
-                  className="w-4 h-4 bg-transparent border-0 cursor-pointer"
-                />
-                <span className="font-mono text-[11px] text-[var(--text-main)] uppercase">
-                  {fx.color ?? meta.defaultColor}
-                </span>
-              </label>
-            </div>
+            <ColorField
+              label={t("Glow Color")}
+              value={fx.color ?? meta.defaultColor ?? '#8B5CF6'}
+              onBeginEdit={() => pushHistorySnapshot('Glow Color')}
+              onChange={(hex) => updateShaderEffect(layer.id, fx.id, { color: hex }, false)}
+            />
             <div className="grid grid-cols-6 gap-1">
               {glowSwatches.map((sw) => (
                 <button
@@ -740,25 +732,25 @@ export const InspectorPanel: React.FC = () => {
                       onClick={() =>
                         toggleShaderEffectKeyframe(layer.id, fx.id, spec.key, currentFrame)
                       }
-                      aria-label={`Toggle ${meta.label} ${spec.label} keyframe`}
-                      title={`Keyframe ${spec.label} at F ${currentFrame}`}
-                      className={`w-5 h-5 flex items-center justify-center rounded-[2px] transition-colors shrink-0 ${
+                      aria-label={`Toggle ${t(meta.label)} ${t(spec.label)} keyframe`}
+                      title={`Keyframe ${t(spec.label)} at F ${currentFrame}`}
+                      className={`w-8 h-8 flex items-center justify-center rounded-[2px] border transition-colors shrink-0 ${
                         hasKeyHere
-                          ? 'text-[var(--amber)] bg-[var(--amber)]/15'
+                          ? 'text-[var(--amber)] bg-[var(--amber)]/15 border-[var(--amber)]'
                           : hasAny
-                          ? 'text-[var(--amber)]/65 hover:text-[var(--amber)]'
-                          : 'text-[var(--text-muted)]/50 hover:text-[var(--amber)]'
+                          ? 'text-[var(--amber)]/75 border-[var(--border)] hover:text-[var(--amber)]'
+                          : 'text-[var(--text-muted)]/70 border-[var(--border)] hover:text-[var(--amber)]'
                       }`}
                     >
                       <Diamond
-                        className={`w-2.5 h-2.5 ${hasKeyHere ? 'fill-[var(--amber)]' : ''}`}
+                        className={`w-3.5 h-3.5 ${hasKeyHere ? 'fill-[var(--amber)]' : ''}`}
                       />
                     </button>
                     <label
                       htmlFor={`${fx.id}-${spec.key}`}
                       className={`truncate ${hasAny ? 'text-[var(--text-main)]' : 'text-[var(--text-muted)]'}`}
                     >
-                      {spec.label}
+                      {t(spec.label)}
                     </label>
                   </div>
 
@@ -777,11 +769,11 @@ export const InspectorPanel: React.FC = () => {
                             keyframeId: target.id,
                           });
                         }}
-                        aria-label={`Edit ${spec.label} easing curve`}
-                        title="Open Wave/Bounce Graph Editor"
+                        aria-label={`Edit ${t(spec.label)} easing curve`}
+                        title={t("Open Wave/Bounce Graph Editor")}
                         className="h-5 px-1.5 rounded-[2px] bg-[var(--accent)]/20 hover:bg-[var(--accent)] border border-[var(--accent)]/40 text-[10px] text-[var(--accent-soft)] hover:text-[var(--on-accent)] transition-colors"
                       >
-                        Curve
+                        {t("Curve")}
                       </button>
                     )}
                     <span className="font-mono text-[11px] text-[var(--text-main)] px-1.5 py-0.5 rounded-[2px] bg-[var(--bg-app)] border border-[var(--border)]">
@@ -798,7 +790,7 @@ export const InspectorPanel: React.FC = () => {
                   max={spec.max}
                   step={spec.step}
                   value={val}
-                  onPointerDown={() => pushHistorySnapshot(`Edit ${meta.label} ${spec.label}`)}
+                  onPointerDown={() => pushHistorySnapshot(`Edit ${t(meta.label)} ${t(spec.label)}`)}
                   onChange={(e) =>
                     updateShaderEffectParam(layer.id, fx.id, spec.key, Number(e.target.value))
                   }
@@ -809,6 +801,48 @@ export const InspectorPanel: React.FC = () => {
             );
           })}
         </div>
+
+        {/* Auto-Flow: continuous phase/angle/hue motion without keyframes */}
+        {meta.flowParam && (
+          <div className="pt-2 border-t border-[var(--border)] space-y-1.5" data-testid={`auto-flow-${fx.type}`}>
+            <div className="flex items-center justify-between gap-2">
+              <span className="qamar-micro">{t("Auto-Flow / Speed")}</span>
+              <button
+                type="button"
+                onClick={() =>
+                  updateShaderEffect(
+                    layer.id,
+                    fx.id,
+                    { flowSpeed: fx.flowSpeed ? 0 : 0.5 },
+                    true
+                  )
+                }
+                aria-pressed={Boolean(fx.flowSpeed)}
+                className={`h-7 px-2 rounded-[2px] border text-[10px] font-semibold transition-colors ${
+                  fx.flowSpeed
+                    ? 'bg-[var(--mint)]/18 border-[var(--mint)] text-[var(--mint)]'
+                    : 'bg-[var(--bg-app)] border-[var(--border)] text-[var(--text-muted)]'
+                }`}
+              >
+                {fx.flowSpeed ? t('On') : t('Off')}
+              </button>
+            </div>
+            <QamarSliderRow
+              id={`${fx.id}-flow`}
+              label={t("Speed (cycles / sec)")}
+              value={fx.flowSpeed ?? 0}
+              min={-4}
+              max={4}
+              step={0.05}
+              displayValue={`${(fx.flowSpeed ?? 0).toFixed(2)}×`}
+              onPointerDown={() => pushHistorySnapshot('Auto-Flow Speed')}
+              onChange={(v) => updateShaderEffect(layer.id, fx.id, { flowSpeed: Math.abs(v) < 0.025 ? 0 : v }, false)}
+            />
+            <p className="text-[10px] text-[var(--text-muted)] leading-snug">
+              {t("Advances automatically over time so hair, cloth and water keep flowing without start/end keyframes.")}
+            </p>
+          </div>
+        )}
       </div>
     );
   };
@@ -820,12 +854,13 @@ export const InspectorPanel: React.FC = () => {
     <div
       className="flex flex-col h-full min-h-0 bg-[var(--bg-panel)]"
       data-testid="inspector-panel"
+      dir={dir}
     >
       {/* Inspector Tab Bar */}
       <div
         className="grid grid-cols-4 border-b border-[var(--border)] bg-[var(--bg-elevated)] shrink-0"
         role="tablist"
-        aria-label="Layer property sections"
+        aria-label={t("Layer property sections")}
       >
         {INSPECTOR_TABS.map((tab) => {
           const active = activeTab === tab.id;
@@ -843,7 +878,7 @@ export const InspectorPanel: React.FC = () => {
               }`}
             >
               {active && <span className="absolute inset-x-0 top-0 h-[2px] bg-[var(--accent)]" />}
-              <span className="truncate">{tab.label}</span>
+              <span className="truncate">{t(tab.label)}</span>
               {tab.id === 'effects' && totalEffectsCount > 0 && (
                 <span className="font-mono tabular-nums text-[9px] px-1 border border-[var(--border)] text-[var(--mint)]">
                   {totalEffectsCount}
@@ -859,7 +894,7 @@ export const InspectorPanel: React.FC = () => {
         {/* TAB 4 (part 1): DRAW TOOLS + BRUSH SETTINGS */}
         {activeTab === 'draw' && (
           <section className="p-4 space-y-2" data-testid="draw-tools-panel">
-            <h3 className="qamar-micro">Draw &amp; Edit Tools</h3>
+            <h3 className="qamar-micro">{t("Draw & Edit Tools")}</h3>
             <div className="grid grid-cols-6 gap-1">
               {DRAW_TOOLS.map((tool) => {
                 const active = activeTool === tool.id;
@@ -869,8 +904,8 @@ export const InspectorPanel: React.FC = () => {
                     type="button"
                     onClick={() => setActiveTool(tool.id)}
                     aria-pressed={active}
-                    aria-label={tool.label}
-                    title={tool.label}
+                    aria-label={t(tool.label)}
+                    title={t(tool.label)}
                     className={`min-h-[44px] flex flex-col items-center justify-center gap-0.5 rounded-[2px] border transition-colors ${
                       active
                         ? 'bg-[var(--accent)] border-[var(--accent)] text-[var(--on-accent)]'
@@ -878,7 +913,7 @@ export const InspectorPanel: React.FC = () => {
                     }`}
                   >
                     {tool.icon}
-                    <span className="text-[8px] font-semibold uppercase tracking-[0.08em]">{tool.short}</span>
+                    <span className="text-[8px] font-semibold uppercase tracking-[0.08em]">{t(tool.short)}</span>
                   </button>
                 );
               })}
@@ -900,7 +935,7 @@ export const InspectorPanel: React.FC = () => {
                   <Eraser className="w-4 h-4 text-[var(--accent)]" />
                 )}
                 <h3 className="qamar-micro">
-                  {activeTool === 'brush' ? 'Brush Settings' : 'Eraser Settings'}
+                  {activeTool === 'brush' ? t('Brush Settings') : t('Eraser Settings')}
                 </h3>
               </div>
               {layer && (layer.type === 'paint' || layer.type === 'image') ? (
@@ -921,7 +956,7 @@ export const InspectorPanel: React.FC = () => {
                       : 'bg-[var(--bg-elevated)] border-[var(--border)] text-[var(--text-muted)]'
                   }`}
                 >
-                  Alpha Lock {layer.alphaLock ? 'On' : 'Off'}
+                  {t('Alpha Lock')} {layer.alphaLock ? t('On') : t('Off')}
                 </button>
               ) : (
                 <button
@@ -929,28 +964,24 @@ export const InspectorPanel: React.FC = () => {
                   onClick={() => addPaintLayer()}
                   className="min-h-[30px] px-2.5 rounded-[2px] bg-[var(--bg-elevated)] border border-[var(--border)] hover:border-[var(--accent)] text-xs font-medium text-[var(--text-main)]"
                 >
-                  + Paint Layer
+                  {t("+ Paint Layer")}
                 </button>
               )}
             </div>
 
             {activeTool !== 'eraser' && (
               <div className="space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs text-[var(--text-muted)]">Color</span>
-                  <label className="flex items-center gap-2 px-2 py-1 rounded-[2px] bg-[var(--bg-app)] border border-[var(--border)] cursor-pointer">
-                    <input
-                      type="color"
-                      aria-label="Brush color picker"
-                      value={brush.color}
-                      onChange={(e) => setBrushColor(e.target.value)}
-                      className="w-5 h-5 bg-transparent border-0 cursor-pointer"
-                    />
-                    <span className="font-mono text-xs text-[var(--text-main)] uppercase">
-                      {brush.color}
-                    </span>
-                  </label>
-                </div>
+                <ColorField
+                  label={t("Brush Color")}
+                  value={brush.color}
+                  alpha={brush.opacity}
+                  showAlpha
+                  onChange={(hex, a) => {
+                    setBrushColor(hex);
+                    setBrushOpacity(Math.max(0.05, a));
+                  }}
+                  onEyedropper={() => setActiveTool('eyedropper')}
+                />
                 <div className="grid grid-cols-5 gap-1.5">
                   {QAMAR_SWATCHES.map((swatch) => (
                     <button
@@ -972,7 +1003,7 @@ export const InspectorPanel: React.FC = () => {
 
             <QamarSliderRow
               id="brush-size-slider"
-              label="Size"
+              label={t("Size")}
               value={brush.size}
               min={1}
               max={120}
@@ -982,7 +1013,7 @@ export const InspectorPanel: React.FC = () => {
 
             <QamarSliderRow
               id="brush-opacity-slider"
-              label="Opacity"
+              label={t("Opacity")}
               value={Math.round(brush.opacity * 100)}
               min={5}
               max={100}
@@ -999,7 +1030,7 @@ export const InspectorPanel: React.FC = () => {
               <div className="flex items-center gap-2">
                 <Sliders className="w-4 h-4 text-[var(--accent)]" />
                 <h3 className="qamar-micro">
-                  Transform
+                  {t("Transform")}
                 </h3>
               </div>
               {layer && (
@@ -1011,7 +1042,7 @@ export const InspectorPanel: React.FC = () => {
 
             {!layer || !evaluated ? (
               <p className="text-xs text-[var(--text-muted)] py-2">
-                Select a layer on the canvas or in the Layers list to edit position, scale, rotation, and pivot.
+                {t("Select a layer on the canvas or in the Layers list to edit position, scale, rotation, and pivot.")}
               </p>
             ) : (
               <>
@@ -1019,7 +1050,7 @@ export const InspectorPanel: React.FC = () => {
                 <div className="rounded-[2px] bg-[var(--bg-app)] border border-[var(--border)] p-3">
                   <div className="flex items-center justify-between gap-1.5 mb-2.5">
                     <span className="text-xs font-medium text-[var(--text-muted)]">
-                      Precision Nudge Pad
+                      {t("Precision Nudge Pad")}
                     </span>
                     <div className="flex items-center gap-1">
                       <button
@@ -1032,7 +1063,7 @@ export const InspectorPanel: React.FC = () => {
                             : 'bg-[var(--bg-panel)] border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--text-main)]'
                         }`}
                       >
-                        {showCanvasNudgePad ? 'On Canvas' : 'Pin Corner'}
+                        {showCanvasNudgePad ? t('On Canvas') : t('Pin Corner')}
                       </button>
                       <div className="flex items-center gap-1 bg-[var(--bg-panel)] p-0.5 rounded-[2px] border border-[var(--border)]">
                         <button
@@ -1044,7 +1075,7 @@ export const InspectorPanel: React.FC = () => {
                               : 'text-[var(--text-muted)] hover:text-[var(--text-main)]'
                           }`}
                         >
-                          1px
+                          {t("1px")}
                         </button>
                         <button
                           type="button"
@@ -1055,7 +1086,7 @@ export const InspectorPanel: React.FC = () => {
                               : 'text-[var(--text-muted)] hover:text-[var(--text-main)]'
                           }`}
                         >
-                          10px
+                          {t("10px")}
                         </button>
                       </div>
                     </div>
@@ -1100,8 +1131,8 @@ export const InspectorPanel: React.FC = () => {
                           'Reset Transform'
                         )
                       }
-                      aria-label="Reset layer transform"
-                      title="Reset layer transform"
+                      aria-label={t("Reset layer transform")}
+                      title={t("Reset layer transform")}
                       className="min-h-[42px] flex items-center justify-center rounded-[2px] bg-[var(--bg-panel)] hover:bg-[var(--bg-elevated)] border border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--text-main)] disabled:opacity-40 transition-colors"
                     >
                       <RotateCcw className="w-4 h-4" />
@@ -1134,7 +1165,7 @@ export const InspectorPanel: React.FC = () => {
                 <div className="space-y-2.5">
                   <NumericStepper
                     id="transform-x"
-                    label="Pos X"
+                    label={t("Pos X")}
                     value={evaluated.transform.x}
                     unit="px"
                     step={1}
@@ -1147,7 +1178,7 @@ export const InspectorPanel: React.FC = () => {
                   />
                   <NumericStepper
                     id="transform-y"
-                    label="Pos Y"
+                    label={t("Pos Y")}
                     value={evaluated.transform.y}
                     unit="px"
                     step={1}
@@ -1161,7 +1192,7 @@ export const InspectorPanel: React.FC = () => {
 
                   {/* Uniform scale toggle */}
                   <div className="flex items-center justify-between pt-1">
-                    <span className="text-xs text-[var(--text-muted)]">Scale Proportion</span>
+                    <span className="text-xs text-[var(--text-muted)]">{t("Scale Proportion")}</span>
                     <button
                       type="button"
                       onClick={() => setLockUniformScale(!lockUniformScale)}
@@ -1182,7 +1213,7 @@ export const InspectorPanel: React.FC = () => {
 
                   <NumericStepper
                     id="transform-scale-x"
-                    label={lockUniformScale ? 'Scale' : 'Scale X'}
+                    label={lockUniformScale ? t('Scale') : t('Scale X')}
                     value={roundTo(evaluated.transform.scaleX * 100, 1)}
                     unit="%"
                     step={5}
@@ -1208,7 +1239,7 @@ export const InspectorPanel: React.FC = () => {
                   {!lockUniformScale && (
                     <NumericStepper
                       id="transform-scale-y"
-                      label="Scale Y"
+                      label={t("Scale Y")}
                       value={roundTo(evaluated.transform.scaleY * 100, 1)}
                       unit="%"
                       step={5}
@@ -1226,7 +1257,7 @@ export const InspectorPanel: React.FC = () => {
 
                   <NumericStepper
                     id="transform-rotation"
-                    label="Rotation"
+                    label={t("Rotation")}
                     value={evaluated.transform.rotation}
                     unit="°"
                     step={1}
@@ -1247,7 +1278,7 @@ export const InspectorPanel: React.FC = () => {
 
                   <NumericStepper
                     id="transform-skew-x"
-                    label="Skew X"
+                    label={t("Skew X")}
                     value={evaluated.transform.skewX ?? 0}
                     unit="°"
                     step={1}
@@ -1262,7 +1293,7 @@ export const InspectorPanel: React.FC = () => {
                   />
                   <NumericStepper
                     id="transform-skew-y"
-                    label="Skew Y"
+                    label={t("Skew Y")}
                     value={evaluated.transform.skewY ?? 0}
                     unit="°"
                     step={1}
@@ -1282,7 +1313,7 @@ export const InspectorPanel: React.FC = () => {
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-1.5 text-xs font-medium text-[var(--text-main)]">
                       <Crosshair className="w-3.5 h-3.5 text-[var(--amber)]" />
-                      Anchor Point / Pivot
+                      {t("Anchor Point / Pivot")}
                     </div>
                     <button
                       type="button"
@@ -1297,12 +1328,12 @@ export const InspectorPanel: React.FC = () => {
                       }
                       className="text-[11px] font-medium text-[var(--accent)] hover:text-[var(--accent-soft)] disabled:opacity-40"
                     >
-                      Center Pivot
+                      {t("Center Pivot")}
                     </button>
                   </div>
                   <NumericStepper
                     id="anchor-x"
-                    label="Pivot X"
+                    label={t("Pivot X")}
                     value={evaluated.transform.anchorX}
                     unit="px"
                     step={2}
@@ -1317,7 +1348,7 @@ export const InspectorPanel: React.FC = () => {
                   />
                   <NumericStepper
                     id="anchor-y"
-                    label="Pivot Y"
+                    label={t("Pivot Y")}
                     value={evaluated.transform.anchorY}
                     unit="px"
                     step={2}
@@ -1334,12 +1365,12 @@ export const InspectorPanel: React.FC = () => {
 
                 {/* 9-point Pivot quick-snap presets */}
                 <div className="space-y-1.5">
-                  <h3 className="qamar-micro">Pivot Quick-Snap</h3>
+                  <h3 className="qamar-micro">{t("Pivot Quick-Snap")}</h3>
                   <div className="flex items-start gap-3">
                     <div
                       className="grid grid-cols-3 gap-px p-px bg-[var(--border)] border border-[var(--border)] w-[96px] shrink-0"
                       role="group"
-                      aria-label="Anchor pivot presets"
+                      aria-label={t("Anchor pivot presets")}
                     >
                       {PIVOT_PRESETS.map((preset) => {
                         const targetX = roundTo(layer.width * preset.fx, 1);
@@ -1353,8 +1384,8 @@ export const InspectorPanel: React.FC = () => {
                             type="button"
                             disabled={layer.locked}
                             onClick={() => repositionLayerAnchor(layer.id, targetX, targetY, true)}
-                            aria-label={`Snap pivot to ${preset.label}`}
-                            title={preset.label}
+                            aria-label={`Snap pivot to ${t(preset.label)}`}
+                            title={t(preset.label)}
                             className={`h-[30px] flex items-center justify-center transition-colors disabled:opacity-40 ${
                               active ? 'bg-[var(--amber)]' : 'bg-[var(--bg-app)] hover:bg-[var(--bg-elevated)]'
                             }`}
@@ -1367,18 +1398,17 @@ export const InspectorPanel: React.FC = () => {
                       })}
                     </div>
                     <p className="text-[11px] leading-snug text-[var(--text-muted)]">
-                      Snap the pivot to a corner, edge or center so limbs, hair and eyes rotate
-                      around their joints. Drag the pivot on canvas with the Anchor tool for custom spots.
+                      {t("Snap the pivot to a corner, edge or center so limbs, hair and eyes rotate around their joints. Drag the pivot on canvas with the Anchor tool for custom spots.")}
                     </p>
                   </div>
                 </div>
 
                 {/* Per-property Loop / Ping-Pong / Oscillate */}
                 <div className="pt-3 border-t border-[var(--border)] space-y-2">
-                  <h3 className="qamar-micro">Keyframe Loop Behaviour</h3>
+                  <h3 className="qamar-micro">{t("Keyframe Loop Behaviour")}</h3>
                   {loopableProps.length === 0 ? (
                     <p className="text-[11px] text-[var(--text-muted)]">
-                      Add two or more keyframes to a property to loop, ping-pong or oscillate it automatically.
+                      {t("Add two or more keyframes to a property to loop, ping-pong or oscillate it automatically.")}
                     </p>
                   ) : (
                     loopableProps.map((prop) => {
@@ -1386,7 +1416,7 @@ export const InspectorPanel: React.FC = () => {
                       return (
                         <div key={prop} className="flex items-center gap-2">
                           <span className="w-[64px] shrink-0 text-[11px] text-[var(--text-main)] truncate">
-                            {PROPERTY_LABELS[prop]}
+                            {t(PROPERTY_LABELS[prop])}
                           </span>
                           <div className="flex-1 grid grid-cols-4 border border-[var(--border)]">
                             {LOOP_MODE_OPTIONS.map((opt) => (
@@ -1401,7 +1431,7 @@ export const InspectorPanel: React.FC = () => {
                                     : 'bg-[var(--bg-app)] text-[var(--text-muted)] hover:text-[var(--text-main)]'
                                 }`}
                               >
-                                {opt.label}
+                                {t(opt.label)}
                               </button>
                             ))}
                           </div>
@@ -1420,15 +1450,15 @@ export const InspectorPanel: React.FC = () => {
           <section className="p-4 space-y-4" data-testid="blend-opacity-panel">
             {!layer || !evaluated ? (
               <p className="text-xs text-[var(--text-muted)] py-2">
-                Select a layer to adjust opacity, blend mode, clipping, alpha lock and parenting.
+                {t("Select a layer to adjust opacity, blend mode, clipping, alpha lock and parenting.")}
               </p>
             ) : (
               <>
                 <div className="space-y-2">
-                  <h3 className="qamar-micro">Opacity</h3>
+                  <h3 className="qamar-micro">{t("Opacity")}</h3>
                   <NumericStepper
                     id="layer-opacity"
-                    label="Opacity"
+                    label={t("Opacity")}
                     value={roundTo(evaluated.opacity * 100, 1)}
                     unit="%"
                     step={1}
@@ -1449,7 +1479,7 @@ export const InspectorPanel: React.FC = () => {
                 </div>
 
                 <div className="space-y-2">
-                  <h3 className="qamar-micro">Blend Mode</h3>
+                  <h3 className="qamar-micro">{t("Blend Mode")}</h3>
                   <div className="grid grid-cols-3 gap-1">
                     {BLEND_MODE_OPTIONS.map((opt) => {
                       const active = (layer.blendMode ?? 'normal') === opt.value;
@@ -1462,14 +1492,14 @@ export const InspectorPanel: React.FC = () => {
                             updateLayer(layer.id, { blendMode: opt.value }, true, 'Set Blend Mode')
                           }
                           aria-pressed={active}
-                          title={opt.hint}
+                          title={t(opt.hint)}
                           className={`min-h-[38px] px-1 rounded-[2px] border text-[11px] font-semibold transition-colors disabled:opacity-40 ${
                             active
                               ? 'bg-[var(--accent)] border-[var(--accent)] text-[var(--on-accent)]'
                               : 'bg-[var(--bg-app)] border-[var(--border)] text-[var(--text-main)] hover:border-[var(--accent)]'
                           }`}
                         >
-                          {opt.value === 'add' ? 'Add' : opt.label}
+                          {opt.value === 'add' ? t('Add') : t(opt.label)}
                         </button>
                       );
                     })}
@@ -1477,10 +1507,10 @@ export const InspectorPanel: React.FC = () => {
                 </div>
 
                 <div className="space-y-1.5">
-                  <h3 className="qamar-micro">Masking</h3>
+                  <h3 className="qamar-micro">{t("Masking")}</h3>
                   <ToggleRow
-                    label="Clip to Layer Below"
-                    hint="Show only where the layer underneath has pixels."
+                    label={t("Clip to Layer Below")}
+                    hint={t("Show only where the layer underneath has pixels.")}
                     active={Boolean(layer.clipToBelow)}
                     disabled={layer.locked || comp.layers.indexOf(layer) === 0}
                     onToggle={() =>
@@ -1488,8 +1518,8 @@ export const InspectorPanel: React.FC = () => {
                     }
                   />
                   <ToggleRow
-                    label="Alpha Lock"
-                    hint="Paint only on existing pixels of this layer."
+                    label={t("Alpha Lock")}
+                    hint={t("Paint only on existing pixels of this layer.")}
                     active={layer.alphaLock}
                     disabled={layer.locked || (layer.type !== 'paint' && layer.type !== 'image')}
                     onToggle={() =>
@@ -1499,15 +1529,15 @@ export const InspectorPanel: React.FC = () => {
                 </div>
 
                 <div className="space-y-1.5">
-                  <h3 className="qamar-micro">Parent / Rig Bone</h3>
+                  <h3 className="qamar-micro">{t("Parent / Rig Bone")}</h3>
                   <select
-                    aria-label="Parent layer"
+                    aria-label={t("Parent layer")}
                     value={layer.parentId ?? ''}
                     disabled={layer.locked}
                     onChange={(e) => setLayerParent(layer.id, e.target.value || null)}
                     className="w-full min-h-[40px] px-2.5 rounded-[2px] bg-[var(--bg-app)] border border-[var(--border)] text-xs text-[var(--text-main)] focus:outline-none focus:border-[var(--accent)]"
                   >
-                    <option value="">None (root)</option>
+                    <option value="">{t("None (root)")}</option>
                     {comp.layers
                       .filter((l) => l.id !== layer.id)
                       .map((l) => (
@@ -1517,16 +1547,16 @@ export const InspectorPanel: React.FC = () => {
                       ))}
                   </select>
                   <p className="text-[11px] text-[var(--text-muted)] leading-snug">
-                    Children follow the parent&apos;s position, rotation and scale — attach hands to arms, eyes to heads.
+                    {t("Children follow the parent's position, rotation and scale — attach hands to arms, eyes to heads.")}
                   </p>
                 </div>
 
                 <div className="space-y-1.5">
-                  <h3 className="qamar-micro">Layer Duration</h3>
+                  <h3 className="qamar-micro">{t("Layer Duration")}</h3>
                   <div className="grid grid-cols-2 gap-2">
                     <NumericStepper
                       id="layer-in-frame"
-                      label="In"
+                      label={t("In")}
                       value={layer.inFrame ?? 0}
                       unit="f"
                       step={1}
@@ -1536,7 +1566,7 @@ export const InspectorPanel: React.FC = () => {
                     />
                     <NumericStepper
                       id="layer-out-frame"
-                      label="Out"
+                      label={t("Out")}
                       value={layer.outFrame ?? activeProject.durationFrames - 1}
                       unit="f"
                       step={1}
@@ -1562,7 +1592,7 @@ export const InspectorPanel: React.FC = () => {
                   <Waves className="w-4 h-4 text-[var(--accent)] shrink-0" />
                 )}
                 <h3 className="qamar-micro truncate">
-                  {effectsSection === 'shaders' ? 'Effects / Shaders' : 'Procedural Motion'}
+                  {effectsSection === 'shaders' ? t('Effects / Shaders') : t('Procedural Motion')}
                 </h3>
               </div>
               {layer && (
@@ -1584,7 +1614,7 @@ export const InspectorPanel: React.FC = () => {
                 }`}
               >
                 <Sparkles className="w-3.5 h-3.5" />
-                Shaders
+                {t("Shaders")}
                 {(layer?.effects?.length ?? 0) > 0 && (
                   <span className="font-mono text-[10px] opacity-80">
                     ({layer?.effects?.length})
@@ -1601,7 +1631,7 @@ export const InspectorPanel: React.FC = () => {
                 }`}
               >
                 <Waves className="w-3.5 h-3.5" />
-                Motion
+                {t("Motion")}
                 {(layer?.modifiers?.length ?? 0) > 0 && (
                   <span className="font-mono text-[10px] opacity-80">
                     ({layer?.modifiers?.length})
@@ -1612,7 +1642,7 @@ export const InspectorPanel: React.FC = () => {
 
             {!layer ? (
               <p className="text-xs text-[var(--text-muted)] py-2">
-                Select a layer to stack keyframeable WebGL shaders or procedural motion modifiers.
+                {t("Select a layer to stack keyframeable WebGL shaders or procedural motion modifiers.")}
               </p>
             ) : effectsSection === 'shaders' ? (
               <>
@@ -1622,14 +1652,14 @@ export const InspectorPanel: React.FC = () => {
                       key={meta.type}
                       type="button"
                       onClick={() => addShaderEffect(layer.id, meta.type)}
-                      aria-label={`Add ${meta.label} shader`}
+                      aria-label={`Add ${t(meta.label)} shader`}
                       className="min-h-[42px] px-2.5 py-1.5 rounded-[2px] bg-[var(--bg-elevated)] hover:bg-[var(--accent)]/20 border border-[var(--border)] hover:border-[var(--accent)] text-left transition-colors flex flex-col justify-center"
                     >
                       <span className="text-[11px] font-semibold text-[var(--text-main)] leading-tight truncate">
-                        + {meta.catalogLabel}
+                        + {t(meta.catalogLabel)}
                       </span>
                       <span className="text-[10px] text-[var(--text-muted)] leading-tight truncate">
-                        {meta.shortTag}
+                        {t(meta.shortTag)}
                       </span>
                     </button>
                   ))}
@@ -1637,7 +1667,7 @@ export const InspectorPanel: React.FC = () => {
 
                 {(layer.effects?.length ?? 0) === 0 ? (
                   <div className="rounded-[2px] bg-[var(--bg-app)] border border-[var(--border)] p-4 text-center text-xs text-[var(--text-muted)]">
-                    No WebGL shaders on this layer yet. Tap any shader above — every parameter can be keyframed on the timeline with Wave/Bounce curves.
+                    {t("No WebGL shaders on this layer yet. Tap any shader above — every parameter can be keyframed on the timeline with Wave/Bounce curves.")}
                   </div>
                 ) : (
                   <div className="space-y-3">
@@ -1653,30 +1683,30 @@ export const InspectorPanel: React.FC = () => {
                     onClick={() => addMotionModifier(layer.id, 'swing')}
                     className="min-h-[38px] px-3 rounded-[2px] bg-[var(--bg-elevated)] hover:bg-[var(--accent)]/20 border border-[var(--border)] hover:border-[var(--accent)] text-xs font-medium text-[var(--text-main)] flex items-center justify-between transition-colors"
                   >
-                    <span>+ Swing / Pendulum</span>
-                    <span className="text-[10px] text-[var(--text-muted)]">Hair / Arms</span>
+                    <span>{t("+ Swing / Pendulum")}</span>
+                    <span className="text-[10px] text-[var(--text-muted)]">{t("Hair / Arms")}</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => addMotionModifier(layer.id, 'oscillate')}
                     className="min-h-[38px] px-3 rounded-[2px] bg-[var(--bg-elevated)] hover:bg-[var(--accent)]/20 border border-[var(--border)] hover:border-[var(--accent)] text-xs font-medium text-[var(--text-main)] flex items-center justify-between transition-colors"
                   >
-                    <span>+ Oscillate / Float</span>
-                    <span className="text-[10px] text-[var(--text-muted)]">Bobbing</span>
+                    <span>{t("+ Oscillate / Float")}</span>
+                    <span className="text-[10px] text-[var(--text-muted)]">{t("Bobbing")}</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => addMotionModifier(layer.id, 'wiggle')}
                     className="min-h-[38px] px-3 rounded-[2px] bg-[var(--bg-elevated)] hover:bg-[var(--accent)]/20 border border-[var(--border)] hover:border-[var(--accent)] text-xs font-medium text-[var(--text-main)] flex items-center justify-between transition-colors"
                   >
-                    <span>+ Wiggle / Shake</span>
-                    <span className="text-[10px] text-[var(--text-muted)]">Camera / Impact</span>
+                    <span>{t("+ Wiggle / Shake")}</span>
+                    <span className="text-[10px] text-[var(--text-muted)]">{t("Camera / Impact")}</span>
                   </button>
                 </div>
 
                 {(layer.modifiers?.length ?? 0) === 0 ? (
                   <div className="rounded-[2px] bg-[var(--bg-app)] border border-[var(--border)] p-4 text-center text-xs text-[var(--text-muted)]">
-                    No procedural modifiers on this layer yet. Add Swing, Oscillate, or Wiggle above — they stack non-destructively over your keyframes.
+                    {t("No procedural modifiers on this layer yet. Add Swing, Oscillate, or Wiggle above — they stack non-destructively over your keyframes.")}
                   </div>
                 ) : (
                   <div className="space-y-3">
@@ -1693,7 +1723,7 @@ export const InspectorPanel: React.FC = () => {
           <section className="p-4 space-y-4" data-testid="text-style-panel">
             {!layer ? (
               <p className="text-xs text-[var(--text-muted)] py-2">
-                Select a Text or Shape layer to customize typography, outlines, and shadows.
+                {t("Select a Text or Shape layer to customize typography, outlines, and shadows.")}
               </p>
             ) : layer.type === 'text' ? (
               <>
@@ -1701,18 +1731,18 @@ export const InspectorPanel: React.FC = () => {
                   <div className="flex items-center gap-2">
                     <Type className="w-4 h-4 text-[#F472B6]" />
                     <h3 className="qamar-micro">
-                      Typography
+                      {t("Typography")}
                     </h3>
                   </div>
                   <span className="text-[10px] font-mono text-[var(--text-muted)]">
-                    EN + العربية
+                    {t("EN + العربية")}
                   </span>
                 </div>
 
                 {/* Live Text Content Editor */}
                 <div className="space-y-1.5">
                   <label htmlFor="text-content-input" className="text-xs text-[var(--text-muted)]">
-                    Text Content (double-tap canvas also edits)
+                    {t("Text Content (double-tap canvas also edits)")}
                   </label>
                   <textarea
                     id="text-content-input"
@@ -1731,7 +1761,7 @@ export const InspectorPanel: React.FC = () => {
                 {/* Font Selector */}
                 <div className="space-y-1.5">
                   <label htmlFor="text-font-select" className="text-xs text-[var(--text-muted)]">
-                    Font Family
+                    {t("Font Family")}
                   </label>
                   <select
                     id="text-font-select"
@@ -1752,7 +1782,7 @@ export const InspectorPanel: React.FC = () => {
                 {/* Weight & Alignment Row */}
                 <div className="grid grid-cols-2 gap-2">
                   <div className="space-y-1">
-                    <span className="text-xs text-[var(--text-muted)]">Weight</span>
+                    <span className="text-xs text-[var(--text-muted)]">{t("Weight")}</span>
                     <div className="flex items-center gap-1 bg-[var(--bg-app)] p-0.5 rounded-[2px] border border-[var(--border)]">
                       {([400, 600, 700] as const).map((w) => (
                         <button
@@ -1765,14 +1795,14 @@ export const InspectorPanel: React.FC = () => {
                               : 'text-[var(--text-muted)] hover:text-[var(--text-main)]'
                           }`}
                         >
-                          {w === 400 ? 'Reg' : w === 600 ? 'Semi' : 'Bold'}
+                          {w === 400 ? t('Reg') : w === 600 ? t('Semi') : t('Bold')}
                         </button>
                       ))}
                     </div>
                   </div>
 
                   <div className="space-y-1">
-                    <span className="text-xs text-[var(--text-muted)]">Alignment</span>
+                    <span className="text-xs text-[var(--text-muted)]">{t("Alignment")}</span>
                     <div className="flex items-center gap-1 bg-[var(--bg-app)] p-0.5 rounded-[2px] border border-[var(--border)]">
                       {(
                         [
@@ -1803,7 +1833,7 @@ export const InspectorPanel: React.FC = () => {
                 <div className="space-y-3">
                   <QamarSliderRow
                     id="text-font-size"
-                    label="Font Size"
+                    label={t("Font Size")}
                     value={textStyle.fontSize}
                     min={16}
                     max={180}
@@ -1814,7 +1844,7 @@ export const InspectorPanel: React.FC = () => {
                   />
                   <QamarSliderRow
                     id="text-letter-spacing"
-                    label="Letter Spacing"
+                    label={t("Letter Spacing")}
                     value={textStyle.letterSpacing}
                     min={-6}
                     max={24}
@@ -1825,7 +1855,7 @@ export const InspectorPanel: React.FC = () => {
                   />
                   <QamarSliderRow
                     id="text-line-height"
-                    label="Line Height"
+                    label={t("Line Height")}
                     value={textStyle.lineHeight}
                     min={0.85}
                     max={2.2}
@@ -1838,49 +1868,23 @@ export const InspectorPanel: React.FC = () => {
 
                 {/* Fill & Outline */}
                 <div className="pt-3 border-t border-[var(--border)] space-y-3">
-                  <div className="flex items-center justify-between">
-                    <label htmlFor="text-fill-color" className="text-xs text-[var(--text-muted)]">
-                      Fill Color
-                    </label>
-                    <label className="flex items-center gap-2 px-2 py-1 rounded-[2px] bg-[var(--bg-app)] border border-[var(--border)] cursor-pointer">
-                      <input
-                        id="text-fill-color"
-                        type="color"
-                        value={textStyle.fillColor}
-                        onChange={(e) =>
-                          updateTextStyle(layer.id, { fillColor: e.target.value }, true)
-                        }
-                        className="w-5 h-5 bg-transparent border-0 cursor-pointer"
-                      />
-                      <span className="font-mono text-xs text-[var(--text-main)] uppercase">
-                        {textStyle.fillColor}
-                      </span>
-                    </label>
-                  </div>
+                  <ColorField
+                    label={t("Fill Color")}
+                    value={textStyle.fillColor}
+                    onBeginEdit={() => pushHistorySnapshot('Change Color')}
+                    onChange={(hex) => updateTextStyle(layer.id, { fillColor: hex }, false)}
+                  />
 
-                  <div className="flex items-center justify-between">
-                    <label htmlFor="text-stroke-color" className="text-xs text-[var(--text-muted)]">
-                      Outline Color
-                    </label>
-                    <label className="flex items-center gap-2 px-2 py-1 rounded-[2px] bg-[var(--bg-app)] border border-[var(--border)] cursor-pointer">
-                      <input
-                        id="text-stroke-color"
-                        type="color"
-                        value={textStyle.strokeColor}
-                        onChange={(e) =>
-                          updateTextStyle(layer.id, { strokeColor: e.target.value }, true)
-                        }
-                        className="w-5 h-5 bg-transparent border-0 cursor-pointer"
-                      />
-                      <span className="font-mono text-xs text-[var(--text-main)] uppercase">
-                        {textStyle.strokeColor}
-                      </span>
-                    </label>
-                  </div>
+                  <ColorField
+                    label={t("Outline Color")}
+                    value={textStyle.strokeColor}
+                    onBeginEdit={() => pushHistorySnapshot('Change Color')}
+                    onChange={(hex) => updateTextStyle(layer.id, { strokeColor: hex }, false)}
+                  />
 
                   <QamarSliderRow
                     id="text-stroke-width"
-                    label="Outline Width"
+                    label={t("Outline Width")}
                     value={textStyle.strokeWidth}
                     min={0}
                     max={14}
@@ -1894,7 +1898,7 @@ export const InspectorPanel: React.FC = () => {
                 {/* Drop Shadow */}
                 <div className="pt-3 border-t border-[var(--border)] space-y-3">
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-medium text-[var(--text-main)]">Drop Shadow</span>
+                    <span className="text-xs font-medium text-[var(--text-main)]">{t("Drop Shadow")}</span>
                     <button
                       type="button"
                       onClick={() =>
@@ -1911,34 +1915,21 @@ export const InspectorPanel: React.FC = () => {
                           : 'bg-[var(--bg-app)] border-[var(--border)] text-[var(--text-muted)]'
                       }`}
                     >
-                      {textStyle.shadowEnabled ? 'On' : 'Off'}
+                      {textStyle.shadowEnabled ? t('On') : t('Off')}
                     </button>
                   </div>
 
                   {textStyle.shadowEnabled && (
                     <div className="space-y-2.5">
-                      <div className="flex items-center justify-between">
-                        <label htmlFor="text-shadow-color" className="text-xs text-[var(--text-muted)]">
-                          Shadow Color
-                        </label>
-                        <label className="flex items-center gap-2 px-2 py-1 rounded-[2px] bg-[var(--bg-app)] border border-[var(--border)] cursor-pointer">
-                          <input
-                            id="text-shadow-color"
-                            type="color"
-                            value={textStyle.shadowColor}
-                            onChange={(e) =>
-                              updateTextStyle(layer.id, { shadowColor: e.target.value }, true)
-                            }
-                            className="w-5 h-5 bg-transparent border-0 cursor-pointer"
-                          />
-                          <span className="font-mono text-xs text-[var(--text-main)] uppercase">
-                            {textStyle.shadowColor}
-                          </span>
-                        </label>
-                      </div>
+                      <ColorField
+                    label={t("Shadow Color")}
+                    value={textStyle.shadowColor}
+                    onBeginEdit={() => pushHistorySnapshot('Change Color')}
+                    onChange={(hex) => updateTextStyle(layer.id, { shadowColor: hex }, false)}
+                  />
                       <QamarSliderRow
                         id="text-shadow-blur"
-                        label="Shadow Blur"
+                        label={t("Shadow Blur")}
                         value={textStyle.shadowBlur}
                         min={0}
                         max={40}
@@ -1949,7 +1940,7 @@ export const InspectorPanel: React.FC = () => {
                       />
                       <QamarSliderRow
                         id="text-shadow-y"
-                        label="Shadow Offset Y"
+                        label={t("Shadow Offset Y")}
                         value={textStyle.shadowOffsetY}
                         min={-24}
                         max={24}
@@ -1967,32 +1958,25 @@ export const InspectorPanel: React.FC = () => {
                 <div className="flex items-center gap-2">
                   <Sparkles className="w-4 h-4 text-[var(--accent)]" />
                   <h3 className="qamar-micro">
-                    Shape Style
+                    {t("Shape Style")}
                   </h3>
                 </div>
-                <div className="flex items-center justify-between">
-                  <label htmlFor="shape-fill-color" className="text-xs text-[var(--text-muted)]">
-                    Fill Color
-                  </label>
-                  <label className="flex items-center gap-2 px-2 py-1 rounded-[2px] bg-[var(--bg-app)] border border-[var(--border)] cursor-pointer">
-                    <input
-                      id="shape-fill-color"
-                      type="color"
-                      value={layer.fillColor ?? '#8B5CF6'}
-                      onChange={(e) =>
-                        updateLayer(layer.id, { fillColor: e.target.value }, true, 'Change Fill')
-                      }
-                      className="w-5 h-5 bg-transparent border-0 cursor-pointer"
-                    />
-                    <span className="font-mono text-xs text-[var(--text-main)] uppercase">
-                      {layer.fillColor ?? '#8B5CF6'}
-                    </span>
-                  </label>
-                </div>
+                <ColorField
+                    label={t("Fill Color")}
+                    value={layer.fillColor ?? '#8B5CF6'}
+                    onBeginEdit={() => pushHistorySnapshot('Change Color')}
+                    onChange={(hex) => updateLayer(layer.id, { fillColor: hex }, false, 'Change Fill')}
+                  />
 
+                <ColorField
+                  label={t("Stroke Color")}
+                  value={layer.strokeColor ?? '#F8FAFC'}
+                  onBeginEdit={() => pushHistorySnapshot('Change Color')}
+                  onChange={(hex) => updateLayer(layer.id, { strokeColor: hex }, false, 'Change Stroke')}
+                />
                 <QamarSliderRow
                   id="shape-stroke-width"
-                  label="Stroke Width"
+                  label={t("Stroke Width")}
                   value={layer.strokeWidth ?? 0}
                   min={0}
                   max={20}
@@ -2005,7 +1989,7 @@ export const InspectorPanel: React.FC = () => {
             ) : (
               <div className="rounded-[2px] bg-[var(--bg-app)] border border-[var(--border)] p-4 text-center space-y-3">
                 <p className="text-xs text-[var(--text-muted)]">
-                  Select a Text or Shape layer to customize style options, or create a new Text layer.
+                  {t("Select a Text or Shape layer to customize style options, or create a new Text layer.")}
                 </p>
                 <button
                   type="button"
@@ -2013,7 +1997,7 @@ export const InspectorPanel: React.FC = () => {
                   className="min-h-[38px] px-3.5 rounded-[2px] bg-[var(--accent)] hover:bg-[var(--accent-strong)] border border-[var(--accent-soft)]/40 text-xs font-semibold text-[var(--on-accent)] inline-flex items-center gap-1.5"
                 >
                   <Type className="w-3.5 h-3.5" />
-                  Add Text Layer
+                  {t("Add Text Layer")}
                 </button>
               </div>
             )}

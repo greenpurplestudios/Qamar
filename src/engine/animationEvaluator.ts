@@ -3,6 +3,7 @@ import type {
   EasingCurve,
   Keyframe,
   Layer,
+  LayerClip,
   LayerTransform,
   LoopMode,
   MotionModifier,
@@ -261,6 +262,27 @@ export function evaluatePropertyAtFrame(
     }
   }
   return baseValue;
+}
+
+/**
+ * For multi-clip sequence layers, returns the clip shown at `frame` (or null when between clips).
+ */
+export function getActiveLayerClip(layer: Layer, frame: number): LayerClip | null {
+  if (!layer.clips || layer.clips.length === 0) return null;
+  const f = Math.round(frame);
+  for (const clip of layer.clips) {
+    if (f >= clip.startFrame && f <= clip.endFrame) return clip;
+  }
+  return null;
+}
+
+/**
+ * Raster asset displayed by a layer at a frame: the active clip's asset for sequence
+ * layers, otherwise the layer's own assetId.
+ */
+export function getActiveAssetId(layer: Layer, frame: number): string | undefined {
+  if (layer.clips && layer.clips.length > 0) return getActiveLayerClip(layer, frame)?.assetId;
+  return layer.assetId;
 }
 
 /**

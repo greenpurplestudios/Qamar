@@ -63,7 +63,7 @@ test('snapFrameToBeat snaps magnetically within threshold and leaves distant fra
   assert.equal(miss.frame, 22);
 });
 
-test('Phase 3 serialization preserves clipping masks, blend modes, shader keyframes, audioTrack, and beatMarkers', () => {
+test('Phase 3 serialization preserves clipping masks, blend modes, shader keyframes, audio (migrated), and beatMarkers', () => {
   const glow = createDefaultShaderEffect('glow', 'fx_glow_1');
   glow.color = '#FBBF24';
   glow.keyframes = {
@@ -150,8 +150,11 @@ test('Phase 3 serialization preserves clipping masks, blend modes, shader keyfra
 
   assert.equal(restored.schemaVersion, 3);
   assert.deepEqual(restored.beatMarkers, [0, 15, 30, 45, 60]);
-  assert.equal(restored.audioTrack?.name, 'Moonlit Loop');
-  assert.equal(restored.audioTrack?.peaks.length, 4);
+  // Legacy single audioTrack is migrated to multi-track sources + clips
+  assert.equal(restored.audioTrack, undefined);
+  assert.equal(restored.audioClips?.length, 1);
+  assert.equal(restored.audioClips?.[0].name, 'Moonlit Loop');
+  assert.equal(restored.audioSources?.[restored.audioClips![0].sourceId]?.peaks.length, 4);
 
   const restoredBase = restored.compositions.comp_main.layers[0];
   const restoredHighlight = restored.compositions.comp_main.layers[1];

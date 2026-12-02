@@ -120,8 +120,59 @@ export interface ShaderEffect {
   color?: string;
   /** Optional per-parameter keyframe tracks */
   keyframes?: Record<string, Keyframe[]>;
+  /**
+   * Auto-Flow speed in cycles per second for continuous shaders (e.g. Wave Warp phase).
+   * 0 / undefined = static. Added on top of keyframed values.
+   */
+  flowSpeed?: number;
 }
 
+/** Decoded-once audio media stored locally (IndexedDB + .json backups). */
+export interface AudioSource {
+  id: string;
+  name: string;
+  mimeType: string;
+  /** WAV/MP3/etc. data URL */
+  dataUrl: string;
+  durationSec: number;
+  /** Normalized waveform peaks (0..1) across the full source */
+  peaks: number[];
+  channels?: number;
+}
+
+/** A placed, trimmable, splittable audio clip on a timeline audio lane. */
+export interface AudioClip {
+  id: string;
+  name: string;
+  sourceId: string;
+  /** Lane index (0 = first audio track) */
+  track: number;
+  /** Timeline start in frames */
+  startFrame: number;
+  /** Offset into the source where playback starts (trim-in), seconds */
+  sourceInSec: number;
+  /** Audible length in seconds */
+  durationSec: number;
+  /** 0..2 (0%–200%) */
+  volume: number;
+  muted: boolean;
+  solo: boolean;
+  fadeInSec: number;
+  fadeOutSec: number;
+}
+
+/** One image/drawing segment of a multi-clip sequence layer row. */
+export interface LayerClip {
+  id: string;
+  name: string;
+  assetId: string;
+  /** Inclusive start frame */
+  startFrame: number;
+  /** Inclusive end frame */
+  endFrame: number;
+}
+
+/** @deprecated Single legacy audio track; migrated to audioSources/audioClips on load. */
 export interface AudioTrack {
   id: string;
   name: string;
@@ -212,6 +263,8 @@ export interface Layer {
   inFrame?: number;
   /** Last visible frame (inclusive). Defaults to the project's last frame. */
   outFrame?: number;
+  /** Multi-clip image/drawing sequence on this layer's row (overrides assetId per frame) */
+  clips?: LayerClip[];
 }
 
 export interface Composition {
@@ -245,8 +298,12 @@ export interface Project {
   rootCompositionId: string;
   compositions: Record<string, Composition>;
   assets: Record<string, RasterAsset>;
-  /** Phase 3 local audio track stored in IndexedDB */
+  /** @deprecated Phase 3 single audio track (migrated to audioSources/audioClips) */
   audioTrack?: AudioTrack | null;
+  /** Multi-track audio media */
+  audioSources?: Record<string, AudioSource>;
+  /** Multi-track audio clips placed on lanes */
+  audioClips?: AudioClip[];
   /** Phase 3 timeline beat-sync marker frames */
   beatMarkers?: number[];
   createdAt: number;
@@ -294,6 +351,7 @@ export interface HistorySnapshot {
   compositions: Record<string, Composition>;
   assets: Record<string, RasterAsset>;
   beatMarkers?: number[];
+  audioClips?: AudioClip[];
   selectedLayerId: string | null;
   compositionStack: string[];
   label: string;

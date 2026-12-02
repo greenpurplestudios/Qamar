@@ -26,7 +26,9 @@ import { InspectorPanel } from './InspectorPanel';
 import { MotionTimeline } from './MotionTimeline';
 import { PropertySheet, type SheetMode } from './PropertySheet';
 import { GraphEditorModal } from './GraphEditorModal';
-import { audioController } from '../engine/audioEngine';
+import { audioMixer } from '../engine/audioEngine';
+import { t, useI18nStore, useLang } from '../i18n';
+import { QamarLogoMark } from './QamarLogo';
 
 function useMediaQuery(query: string): boolean {
   const [matches, setMatches] = useState(() =>
@@ -76,6 +78,8 @@ export const StudioWorkspace: React.FC = () => {
 
   const setActiveTool = useToolStore((s) => s.setActiveTool);
   const theme = useThemeStore((s) => s.theme);
+  const toggleLang = useI18nStore((s) => s.toggleLang);
+  const { lang, dir } = useLang();
   const toggleTheme = useThemeStore((s) => s.toggleTheme);
 
   const isPlaying = useTimelineStore((s) => s.isPlaying);
@@ -96,40 +100,33 @@ export const StudioWorkspace: React.FC = () => {
   const fps = activeProject?.fps ?? 30;
   const durationFrames = activeProject?.durationFrames ?? 120;
 
-  const audioTrack = activeProject?.audioTrack ?? null;
+  const audioClips = activeProject?.audioClips;
+  const audioSources = activeProject?.audioSources;
 
   useEffect(() => {
     resetTimeline();
-    audioController.stop();
+    audioMixer.stop();
   }, [activeProject?.id, resetTimeline]);
 
-  // Preload decoded Web Audio buffer when a project audio track is attached
+  // Decode every audio source once so playback starts instantly
   useEffect(() => {
-    void audioController.preloadTrack(audioTrack);
-    return () => {
-      audioController.stop();
-    };
-  }, [audioTrack?.id, audioTrack?.dataUrl]);
+    void audioMixer.preload(audioSources);
+  }, [audioSources]);
 
-  // Live volume & mute updates while playing
+  // (Re)start the multi-track mix on play, and whenever clips change while playing
   useEffect(() => {
-    if (audioTrack) {
-      audioController.setVolume(audioTrack.volume, audioTrack.muted);
-    }
-  }, [audioTrack?.volume, audioTrack?.muted]);
-
-  // Synchronize Web Audio playback with Play/Pause state
-  useEffect(() => {
-    if (isPlaying && audioTrack) {
-      void audioController.playFromFrame(
-        audioTrack,
+    if (isPlaying && audioClips && audioClips.length > 0) {
+      void audioMixer.playFromFrame(
+        audioClips,
+        useProjectStore.getState().activeProject?.audioSources,
         useTimelineStore.getState().currentFrame,
         fps
       );
     } else {
-      audioController.stop();
+      audioMixer.stop();
     }
-  }, [isPlaying, audioTrack?.id, fps]);
+    return () => audioMixer.stop();
+  }, [isPlaying, audioClips, fps]);
 
   // Host FPS-accurate playback loop in StudioWorkspace so Play/Pause continues working in Focus Mode
   useEffect(() => {
@@ -140,9 +137,9 @@ export const StudioWorkspace: React.FC = () => {
       stepFrame(1, durationFrames);
       const nextFrame = useTimelineStore.getState().currentFrame;
       // Re-sync audio cleanly on loop wrap back to frame 0
-      const track = useProjectStore.getState().activeProject?.audioTrack;
-      if (track && nextFrame < prevFrame) {
-        void audioController.playFromFrame(track, nextFrame, fps);
+      const proj = useProjectStore.getState().activeProject;
+      if (proj?.audioClips?.length && nextFrame < prevFrame) {
+        void audioMixer.playFromFrame(proj.audioClips, proj.audioSources, nextFrame, fps);
       }
     }, intervalMs);
     return () => window.clearInterval(id);
@@ -240,7 +237,7 @@ export const StudioWorkspace: React.FC = () => {
         .replace(/[^a-z0-9]+/g, '-')
         .replace(/^-|-$/g, '') || 'qamar-project';
     downloadJsonFile(`${safeName}.qamar.json`, json);
-    setNotice(`Exported "${activeProject.name}.qamar.json" backup.`);
+    setNotice(t('Exported "{name}" backup.', { name: `${activeProject.name}.qamar.json` }));
   };
 
   const breadcrumbs = compositionStack.map((id, index) => ({
@@ -270,15 +267,16 @@ export const StudioWorkspace: React.FC = () => {
         }`}
       >
         {!focusMode && (
-          <header className="h-10 px-1.5 bg-[var(--bg-panel)] border-b border-[var(--border)] flex items-center gap-1 shrink-0 z-20">
+          <header dir={dir} className="h-10 px-1.5 bg-[var(--bg-panel)] border-b border-[var(--border)] flex items-center gap-1 shrink-0 z-20">
             <button
               type="button"
               onClick={() => void closeProject()}
-              aria-label="Back to projects"
+              aria-label={t("Back to projects")}
               className={barBtn}
             >
-              <ArrowLeft className="w-4 h-4" />
+              <ArrowLeft className={`w-4 h-4 ${dir === 'rtl' ? 'rotate-180' : ''}`} />
             </button>
+            <QamarLogoMark size={28} className="hidden min-[380px]:inline-flex" />
 
             <div className="flex items-center gap-1 min-w-0 flex-1 overflow-x-auto qamar-no-scrollbar">
               <span className="font-display text-[13px] font-semibold truncate max-w-[140px] sm:max-w-[240px] px-1">
@@ -310,7 +308,7 @@ export const StudioWorkspace: React.FC = () => {
                   type="button"
                   onClick={() => navigateCompositionBreadcrumb(0)}
                   className="h-7 px-1.5 text-[10px] text-[var(--text-muted)] hover:text-[var(--text-main)] whitespace-nowrap"
-                  aria-label="Back to root composition"
+                  aria-label={t("Back to root composition")}
                 >
                   ⌂
                 </button>
@@ -319,9 +317,21 @@ export const StudioWorkspace: React.FC = () => {
 
             <button
               type="button"
+              onClick={toggleLang}
+              aria-label={lang === 'ar' ? 'Switch to English' : 'التبديل إلى العربية'}
+              title="EN / AR"
+              data-testid="lang-toggle"
+              className={`${barBtn} font-mono text-[10px] font-bold gap-0.5`}
+            >
+              <span className={lang === 'en' ? 'text-[var(--amber)]' : 'text-[var(--text-muted)]'}>EN</span>
+              <span className="text-[var(--border)]">/</span>
+              <span className={lang === 'ar' ? 'text-[var(--amber)]' : 'text-[var(--text-muted)]'}>ع</span>
+            </button>
+            <button
+              type="button"
               onClick={toggleTheme}
-              aria-label={theme === 'night' ? 'Switch to Daylight Studio' : 'Switch to Obsidian Studio'}
-              title={theme === 'night' ? 'Day mode' : 'Night mode'}
+              aria-label={theme === 'night' ? t('Switch to Daylight Studio') : t('Switch to Obsidian Studio')}
+              title={theme === 'night' ? t('Day mode') : t('Night mode')}
               data-testid="theme-toggle"
               className={barBtn}
             >
@@ -335,8 +345,8 @@ export const StudioWorkspace: React.FC = () => {
               type="button"
               onClick={undo}
               disabled={undoStack.length === 0}
-              aria-label="Undo"
-              title="Undo (Ctrl+Z · 2-finger tap)"
+              aria-label={t("Undo")}
+              title={t("Undo (Ctrl+Z · 2-finger tap)")}
               className={barBtn}
             >
               <Undo2 className="w-4 h-4" />
@@ -345,8 +355,8 @@ export const StudioWorkspace: React.FC = () => {
               type="button"
               onClick={redo}
               disabled={redoStack.length === 0}
-              aria-label="Redo"
-              title="Redo (Ctrl+Shift+Z · 3-finger tap)"
+              aria-label={t("Redo")}
+              title={t("Redo (Ctrl+Shift+Z · 3-finger tap)")}
               className={barBtn}
             >
               <Redo2 className="w-4 h-4" />
@@ -355,7 +365,7 @@ export const StudioWorkspace: React.FC = () => {
             <button
               type="button"
               onClick={() => setSheet((m) => (m === 'layers' ? null : 'layers'))}
-              aria-label="Layers list"
+              aria-label={t("Layers list")}
               aria-pressed={sheet === 'layers'}
               className={`${barBtn} xl:hidden ${sheet === 'layers' ? '!border-[var(--accent)]' : ''}`}
             >
@@ -366,7 +376,7 @@ export const StudioWorkspace: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setShowLeftPanel((v) => !v)}
-                aria-label={showLeftPanel ? 'Hide layers panel' : 'Show layers panel'}
+                aria-label={showLeftPanel ? t('Hide layers panel') : t('Show layers panel')}
                 className={barBtn}
               >
                 {showLeftPanel ? <PanelLeftClose className="w-4 h-4" /> : <PanelLeftOpen className="w-4 h-4" />}
@@ -374,7 +384,7 @@ export const StudioWorkspace: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setShowRightPanel((v) => !v)}
-                aria-label={showRightPanel ? 'Hide inspector panel' : 'Show inspector panel'}
+                aria-label={showRightPanel ? t('Hide inspector panel') : t('Show inspector panel')}
                 className={barBtn}
               >
                 {showRightPanel ? <PanelRightClose className="w-4 h-4" /> : <PanelRightOpen className="w-4 h-4" />}
@@ -384,8 +394,8 @@ export const StudioWorkspace: React.FC = () => {
             <button
               type="button"
               onClick={toggleFocusMode}
-              aria-label="Focus mode (hide UI)"
-              title="Focus Mode (F)"
+              aria-label={t("Focus mode (hide UI)")}
+              title={t("Focus Mode (F)")}
               className={`${barBtn} hidden sm:flex`}
             >
               <Maximize2 className="w-4 h-4 text-[var(--accent)]" />
@@ -394,13 +404,13 @@ export const StudioWorkspace: React.FC = () => {
             <button
               type="button"
               onClick={handleExport}
-              aria-label="Export project backup"
-              title="Export .qamar.json backup"
+              aria-label={t("Export project backup")}
+              title={t("Export .qamar.json backup")}
               className={`${barBtn} !bg-[var(--accent)] !border-[var(--accent)] !text-[var(--on-accent)] px-2`}
             >
               <Download className="w-4 h-4" />
               <span className="hidden sm:inline text-[11px] font-semibold uppercase tracking-[0.08em]">
-                Export
+                {t("Export")}
               </span>
             </button>
           </header>
@@ -409,7 +419,7 @@ export const StudioWorkspace: React.FC = () => {
         <div className="relative flex-1 min-h-0 flex overflow-hidden">
           {!focusMode && showLeftPanel && (
             <aside
-              aria-label="Layers sidebar"
+              aria-label={t("Layers sidebar")}
               className="hidden xl:flex flex-col w-[280px] bg-[var(--bg-panel)] border-r border-[var(--border)] shrink-0 min-h-0"
             >
               <LayersPanel />
@@ -418,12 +428,12 @@ export const StudioWorkspace: React.FC = () => {
 
           <main className="relative flex-1 min-w-0 min-h-0 flex flex-col">
             {notice && !focusMode && (
-              <div className="absolute top-2 left-1/2 -translate-x-1/2 z-30 max-w-[86%] flex items-center gap-2 pl-3 pr-1 py-1 rounded-[2px] bg-[var(--bg-panel)] border border-[var(--accent)] text-[11px] text-[var(--text-main)]">
+              <div dir={dir} className="absolute top-2 left-1/2 -translate-x-1/2 z-30 max-w-[86%] flex items-center gap-2 pl-3 pr-1 py-1 rounded-[2px] bg-[var(--bg-panel)] border border-[var(--accent)] text-[11px] text-[var(--text-main)]">
                 <span className="truncate">{notice}</span>
                 <button
                   type="button"
                   onClick={clearNotice}
-                  aria-label="Dismiss notice"
+                  aria-label={t("Dismiss notice")}
                   className="w-6 h-6 flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text-main)] shrink-0"
                 >
                   <X className="w-3.5 h-3.5" />
@@ -436,7 +446,7 @@ export const StudioWorkspace: React.FC = () => {
 
           {!focusMode && showRightPanel && (
             <aside
-              aria-label="Layer properties"
+              aria-label={t("Layer properties")}
               className="hidden xl:flex flex-col w-[320px] bg-[var(--bg-panel)] border-l border-[var(--border)] shrink-0 min-h-0"
             >
               <InspectorPanel />

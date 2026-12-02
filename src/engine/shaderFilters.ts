@@ -39,6 +39,8 @@ export interface ShaderEffectMeta {
   shortTag: string;
   hasColor?: boolean;
   defaultColor?: string;
+  /** Parameter advanced automatically by Auto-Flow speed (cycles / second) */
+  flowParam?: string;
   params: ShaderParamSpec[];
 }
 
@@ -48,6 +50,7 @@ export const SHADER_EFFECT_CATALOG: Record<ShaderEffectType, ShaderEffectMeta> =
     label: 'Wave Warp',
     catalogLabel: 'Wave Warp',
     shortTag: 'Cloth / Hair',
+    flowParam: 'phase',
     params: [
       { key: 'phase', label: 'Phase', min: 0, max: 720, step: 5, defaultValue: 0, unit: '°' },
       { key: 'frequency', label: 'Frequency', min: 1, max: 24, step: 0.5, defaultValue: 6, unit: '×' },
@@ -73,6 +76,7 @@ export const SHADER_EFFECT_CATALOG: Record<ShaderEffectType, ShaderEffectMeta> =
     label: 'Chromatic Aberration',
     catalogLabel: 'RGB Split',
     shortTag: 'Anime Impact',
+    flowParam: 'angle',
     params: [
       { key: 'distance', label: 'Distance', min: 0, max: 30, step: 0.5, defaultValue: 8, unit: 'px' },
       { key: 'angle', label: 'Angle', min: 0, max: 360, step: 5, defaultValue: 15, unit: '°' },
@@ -111,6 +115,7 @@ export const SHADER_EFFECT_CATALOG: Record<ShaderEffectType, ShaderEffectMeta> =
     label: 'Color Adjustment',
     catalogLabel: 'Color Adjust',
     shortTag: 'Grade / Hue',
+    flowParam: 'hue',
     params: [
       { key: 'brightness', label: 'Brightness', min: -100, max: 100, step: 1, defaultValue: 0, unit: '%' },
       { key: 'contrast', label: 'Contrast', min: -100, max: 100, step: 1, defaultValue: 0, unit: '%' },
@@ -146,14 +151,24 @@ export function createDefaultShaderEffect(
  */
 export function evaluateShaderEffectAtFrame(
   effect: ShaderEffect,
-  frame: number
+  frame: number,
+  fps = 30
 ): Record<string, number> {
   const meta = SHADER_EFFECT_CATALOG[effect.type];
   const out: Record<string, number> = {};
+  const flowSpeed = effect.flowSpeed ?? 0;
   for (const spec of meta.params) {
     const base =
       effect.params[spec.key] !== undefined ? effect.params[spec.key] : spec.defaultValue;
-    const raw = evaluatePropertyAtFrame(base, effect.keyframes?.[spec.key], frame);
+    let raw = evaluatePropertyAtFrame(base, effect.keyframes?.[spec.key], frame);
+    if (flowSpeed !== 0 && meta.flowParam === spec.key) {
+      // Auto-Flow: advance the cyclic parameter by speed × elapsed time, wrapped into range.
+      const span = spec.max - spec.min;
+      const cycle = spec.unit === '°' ? 360 : span;
+      raw += (frame / Math.max(1, fps)) * flowSpeed * cycle;
+      out[spec.key] = spec.min + ((((raw - spec.min) % span) + span) % span);
+      continue;
+    }
     out[spec.key] = Math.max(spec.min, Math.min(spec.max, raw));
   }
   return out;
@@ -345,9 +360,9 @@ void main() {
 class ShaderFilterPool {
   private pool = new Map<string, { type: ShaderEffectType; filter: Filter }>();
 
-  public getOrUpdate(effect: ShaderEffect, frame: number): Filter | null {
+  public getOrUpdate(effect: ShaderEffect, frame: number, fps = 30): Filter | null {
     if (!effect.enabled) return null;
-    const vals = evaluateShaderEffectAtFrame(effect, frame);
+    const vals = evaluateShaderEffectAtFrame(effect, frame, fps);
     let entry = this.pool.get(effect.id);
 
     if (entry && entry.type !== effect.type) {
@@ -544,11 +559,11 @@ class ShaderFilterPool {
     }
   }
 
-  public buildForLayer(effects: ShaderEffect[] | undefined, frame: number): Filter[] {
+  public buildForLayer(effects: ShaderEffect[] | undefined, frame: number, fps = 30): Filter[] {
     if (!effects || effects.length === 0) return [];
     const active: Filter[] = [];
     for (const effect of effects) {
-      const f = this.getOrUpdate(effect, frame);
+      const f = this.getOrUpdate(effect, frame, fps);
       if (f) active.push(f);
     }
     return active;

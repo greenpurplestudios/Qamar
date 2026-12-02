@@ -9,20 +9,25 @@ import {
   Moon,
   Sun,
 } from 'lucide-react';
+import { useLongPressReorder } from '../hooks/useLongPressReorder';
 import { useProjectStore } from '../store/useProjectStore';
 import { useThemeStore } from '../store/useThemeStore';
 import { NewProjectModal } from './NewProjectModal';
 import { QamarLogo } from './QamarLogo';
+import { t, useI18nStore, useLang } from '../i18n';
 
 function formatRelativeTime(timestamp: number): string {
   const diffSec = Math.max(0, Math.floor((Date.now() - timestamp) / 1000));
-  if (diffSec < 60) return 'Just now';
+  if (diffSec < 60) return t('Just now');
   const diffMin = Math.floor(diffSec / 60);
-  if (diffMin < 60) return `${diffMin}m ago`;
+  if (diffMin < 60) return t('{n}m ago', { n: diffMin });
   const diffHr = Math.floor(diffMin / 60);
-  if (diffHr < 24) return `${diffHr}h ago`;
+  if (diffHr < 24) return t('{n}h ago', { n: diffHr });
   const date = new Date(timestamp);
-  return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  return date.toLocaleDateString(useI18nStore.getState().lang === 'ar' ? 'ar' : undefined, {
+    month: 'short',
+    day: 'numeric',
+  });
 }
 
 function downloadJsonFile(filename: string, content: string): void {
@@ -38,6 +43,8 @@ function downloadJsonFile(filename: string, content: string): void {
 }
 
 export const ProjectHub: React.FC = () => {
+  const { dir, lang } = useLang();
+  const toggleLang = useI18nStore((s) => s.toggleLang);
   const theme = useThemeStore((s) => s.theme);
   const toggleTheme = useThemeStore((s) => s.toggleTheme);
   const projects = useProjectStore((s) => s.projects);
@@ -52,6 +59,10 @@ export const ProjectHub: React.FC = () => {
   const importProjectJson = useProjectStore((s) => s.importProjectJson);
   const exportSavedProjectJson = useProjectStore((s) => s.exportSavedProjectJson);
 
+  const reorderProjects = useProjectStore((s) => s.reorderProjects);
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const reorder = useLongPressReorder({ onReorder: reorderProjects, scrollRef });
+
   const [newModalOpen, setNewModalOpen] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const importInputRef = useRef<HTMLInputElement | null>(null);
@@ -64,7 +75,7 @@ export const ProjectHub: React.FC = () => {
       const text = await file.text();
       await importProjectJson(text);
     } catch (err) {
-      setNotice(err instanceof Error ? err.message : 'Failed to import JSON project.');
+      setNotice(err instanceof Error ? err.message : t('Failed to import JSON project.'));
     }
   };
 
@@ -75,11 +86,11 @@ export const ProjectHub: React.FC = () => {
       name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') ||
       'qamar-project';
     downloadJsonFile(`${safeName}.qamar.json`, json);
-    setNotice(`Exported "${name}" backup.`);
+    setNotice(t('Exported "{name}" backup.', { name }));
   };
 
   return (
-    <div className="h-full w-full flex flex-col bg-[var(--bg-app)] text-[var(--text-main)] overflow-y-auto">
+    <div ref={scrollRef} dir={dir} className="h-full w-full flex flex-col bg-[var(--bg-app)] text-[var(--text-main)] overflow-y-auto">
       {/* Obsidian Studio Top Bar with Custom Qamar Logo + Built for Maryam Tag */}
       <header className="sticky top-0 z-20 flex items-center justify-between gap-4 px-5 sm:px-8 h-16 bg-[var(--bg-elevated)] border-b border-[var(--border)]">
         <QamarLogo size="md" showSubtitlePill />
@@ -87,8 +98,19 @@ export const ProjectHub: React.FC = () => {
         <div className="flex items-center gap-2.5 shrink-0">
           <button
             type="button"
+            onClick={toggleLang}
+            data-testid="lang-toggle"
+            aria-label={lang === 'ar' ? 'Switch to English' : 'التبديل إلى العربية'}
+            className="min-h-[42px] px-2.5 flex items-center justify-center gap-1 rounded-[2px] border border-[var(--border)] bg-[var(--bg-panel)] font-mono text-[11px] font-bold"
+          >
+            <span className={lang === 'en' ? 'text-[var(--amber)]' : 'text-[var(--text-muted)]'}>EN</span>
+            <span className="text-[var(--border)]">/</span>
+            <span className={lang === 'ar' ? 'text-[var(--amber)]' : 'text-[var(--text-muted)]'}>AR</span>
+          </button>
+          <button
+            type="button"
             onClick={toggleTheme}
-            aria-label={theme === 'night' ? 'Switch to Daylight Studio' : 'Switch to Obsidian Studio'}
+            aria-label={theme === 'night' ? t('Switch to Daylight Studio') : t('Switch to Obsidian Studio')}
             className="min-h-[42px] min-w-[42px] flex items-center justify-center rounded-[2px] border border-[var(--border)] bg-[var(--bg-panel)] text-[var(--text-main)]"
           >
             {theme === 'night' ? (
@@ -103,7 +125,7 @@ export const ProjectHub: React.FC = () => {
             className="min-h-[42px] px-4 rounded-[2px] bg-[var(--accent)] hover:bg-[var(--accent-strong)] border border-[var(--accent-soft)]/40 qamar-active-glow text-sm font-semibold text-[var(--on-accent)] inline-flex items-center gap-2 transition-all active:scale-95 whitespace-nowrap shrink-0"
           >
             <Plus className="w-4 h-4" />
-            New Project
+            {t("New Project")}
           </button>
         </div>
       </header>
@@ -112,7 +134,7 @@ export const ProjectHub: React.FC = () => {
         ref={importInputRef}
         type="file"
         accept=".json,application/json"
-        aria-label="Import Qamar project JSON backup"
+        aria-label={t("Import Qamar project JSON backup")}
         onChange={handleImportFile}
         className="hidden"
       />
@@ -122,10 +144,10 @@ export const ProjectHub: React.FC = () => {
         <section className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-8 border-b border-[var(--border)]">
           <div>
             <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[var(--text-main)] text-balance">
-              Qamar Studio
+              {t("Qamar Studio")}
             </h1>
             <p className="mt-1.5 text-sm text-[var(--text-muted)]">
-              Local-first 2D motion graphics, rigging, keyframe curves &amp; procedural animation workspace
+              {t("Local-first 2D motion graphics, rigging, keyframe curves & procedural animation workspace")}
             </p>
           </div>
 
@@ -136,7 +158,7 @@ export const ProjectHub: React.FC = () => {
               className="min-h-[44px] px-4 rounded-[2px] bg-[var(--bg-panel)] hover:bg-[var(--bg-elevated)] border border-[var(--border)] hover:border-[var(--accent)]/60 text-sm font-medium text-[var(--text-main)] inline-flex items-center gap-2 transition-all active:scale-95 whitespace-nowrap"
             >
               <Upload className="w-4 h-4 text-[var(--text-muted)]" />
-              Import .json
+              {t("Import .json")}
             </button>
           </div>
         </section>
@@ -149,7 +171,7 @@ export const ProjectHub: React.FC = () => {
               onClick={clearNotice}
               className="text-xs font-medium text-[var(--text-muted)] hover:text-[var(--text-main)] px-2 py-1 rounded-[2px] border border-transparent hover:border-[var(--border)]"
             >
-              Dismiss
+              {t("Dismiss")}
             </button>
           </div>
         )}
@@ -161,10 +183,13 @@ export const ProjectHub: React.FC = () => {
               id="saved-projects-heading"
               className="font-display text-base font-semibold text-[var(--text-main)]"
             >
-              Saved Local Projects
+              {t("Saved Local Projects")}
             </h2>
-            <span className="text-xs font-mono text-[var(--text-muted)]">
-              {projects.length} {projects.length === 1 ? 'project' : 'projects'} on device
+            <span className="text-xs font-mono tabular-nums text-[var(--text-muted)] text-end">
+              {t('{n} on device', { n: projects.length })}
+              {projects.length > 1 && (
+                <span className="block font-sans text-[10px]">{t('Long-press a card to reorder')}</span>
+              )}
             </span>
           </div>
 
@@ -187,10 +212,10 @@ export const ProjectHub: React.FC = () => {
             <div className="rounded-[2px] bg-[var(--bg-panel)] border border-[var(--border)] px-6 py-14 text-center">
               <FolderOpen className="w-10 h-10 text-[var(--text-muted)] mx-auto mb-3" />
               <h3 className="font-display text-base font-semibold text-[var(--text-main)]">
-                No local projects yet
+                {t("No local projects yet")}
               </h3>
               <p className="text-sm text-[var(--text-muted)] mt-1 max-w-sm mx-auto">
-                Create a new composition or import a Qamar .json backup stored on your device.
+                {t("Create a new composition or import a Qamar .json backup stored on your device.")}
               </p>
               <button
                 type="button"
@@ -198,17 +223,24 @@ export const ProjectHub: React.FC = () => {
                 className="mt-5 min-h-[44px] px-5 rounded-[2px] bg-[var(--accent)] hover:bg-[var(--accent-strong)] border border-[var(--accent-soft)]/40 text-sm font-semibold text-[var(--on-accent)] inline-flex items-center gap-2 transition-colors"
               >
                 <Plus className="w-4 h-4" />
-                Create First Project
+                {t("Create First Project")}
               </button>
             </div>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-              {projects.map((proj) => {
+              {projects.map((proj, index) => {
                 const isConfirmingDelete = confirmDeleteId === proj.id;
+                const lifted = reorder.dragIndex === index;
+                const isTarget =
+                  reorder.dragIndex !== null && reorder.overIndex === index && reorder.dragIndex !== index;
                 return (
                   <article
                     key={proj.id}
-                    className="group rounded-[2px] bg-[var(--bg-panel)] border border-[var(--border)] hover:border-[var(--accent)]/70 transition-all duration-150 overflow-hidden flex flex-col"
+                    {...reorder.getItemProps(index)}
+                    style={{ WebkitTouchCallout: 'none' }}
+                    className={`${lifted ? 'opacity-60 scale-[0.98] !border-[var(--accent)]' : ''} ${
+                      isTarget ? 'outline outline-2 outline-[var(--accent)]' : ''
+                    } group rounded-[2px] bg-[var(--bg-panel)] border border-[var(--border)] hover:border-[var(--accent)]/70 transition-all duration-150 overflow-hidden flex flex-col`}
                   >
                     <button
                       type="button"
@@ -275,9 +307,9 @@ export const ProjectHub: React.FC = () => {
                             {proj.width}×{proj.height}
                           </span>
                           <span aria-hidden="true">·</span>
-                          <span>{proj.fps} FPS</span>
+                          <span>{t('{n} FPS', { n: proj.fps })}</span>
                           <span aria-hidden="true">·</span>
-                          <span>{proj.layerCount} layers</span>
+                          <span>{t('{n} layers', { n: proj.layerCount })}</span>
                           <span aria-hidden="true">·</span>
                           <span className="font-sans">{formatRelativeTime(proj.updatedAt)}</span>
                         </div>
@@ -289,7 +321,7 @@ export const ProjectHub: React.FC = () => {
                           onClick={() => openProject(proj.id)}
                           className="min-h-[40px] px-3.5 rounded-[2px] bg-[var(--bg-elevated)] hover:bg-[var(--accent)] border border-[var(--border)] hover:border-[var(--accent)] text-xs font-semibold text-[var(--on-accent)] transition-colors whitespace-nowrap"
                         >
-                          Open Studio
+                          {t("Open Studio")}
                         </button>
 
                         <div className="flex items-center gap-1">
@@ -297,7 +329,7 @@ export const ProjectHub: React.FC = () => {
                             type="button"
                             onClick={() => handleExportProject(proj.id, proj.name)}
                             aria-label={`Export ${proj.name} as JSON`}
-                            title="Export .json backup"
+                            title={t("Export .json backup")}
                             className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-[2px] border border-[var(--border)] bg-[var(--bg-panel)] text-[var(--text-muted)] hover:text-[var(--text-main)] hover:bg-[var(--bg-elevated)] transition-colors"
                           >
                             <Download className="w-4 h-4" />
@@ -306,7 +338,7 @@ export const ProjectHub: React.FC = () => {
                             type="button"
                             onClick={() => duplicateSavedProject(proj.id)}
                             aria-label={`Duplicate ${proj.name}`}
-                            title="Duplicate project"
+                            title={t("Duplicate project")}
                             className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-[2px] border border-[var(--border)] bg-[var(--bg-panel)] text-[var(--text-muted)] hover:text-[var(--text-main)] hover:bg-[var(--bg-elevated)] transition-colors"
                           >
                             <Copy className="w-4 h-4" />
@@ -321,14 +353,14 @@ export const ProjectHub: React.FC = () => {
                               aria-label={`Confirm delete ${proj.name}`}
                               className="min-h-[40px] px-2.5 rounded-[2px] bg-[var(--rose)]/20 border border-[var(--rose)] text-xs font-semibold text-[var(--rose)] whitespace-nowrap"
                             >
-                              Delete?
+                              {t("Delete?")}
                             </button>
                           ) : (
                             <button
                               type="button"
                               onClick={() => setConfirmDeleteId(proj.id)}
                               aria-label={`Delete ${proj.name}`}
-                              title="Delete project"
+                              title={t("Delete project")}
                               className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-[2px] border border-[var(--border)] bg-[var(--bg-panel)] text-[var(--text-muted)] hover:text-[var(--rose)] hover:bg-[var(--bg-elevated)] transition-colors"
                             >
                               <Trash2 className="w-4 h-4" />

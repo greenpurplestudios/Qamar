@@ -1,4 +1,5 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
+import { applyProjectOrder, migrateStoredProject } from './projectSerialization';
 import type { NewProjectConfig, Project, ProjectSummary } from '../types/qamar';
 import { countAllLayers } from './projectSerialization';
 
@@ -773,14 +774,44 @@ export async function listProjects(): Promise<ProjectSummary[]> {
     all = [demo];
   }
 
-  return all
-    .map(toProjectSummary)
-    .sort((a, b) => b.updatedAt - a.updatedAt);
+  const order = await getProjectOrder();
+  return applyProjectOrder(all.map(toProjectSummary), order);
 }
 
 export async function loadProject(id: string): Promise<Project | undefined> {
   const db = await getDb();
-  return db.get('projects', id);
+  const raw = await db.get('projects', id);
+  return raw ? migrateStoredProject(raw) : raw;
+}
+
+const PROJECT_ORDER_KEY = 'project_order';
+const PROJECT_ORDER_LS = 'qamar.projectOrder';
+
+/** Custom drag-and-drop order of the Project Hub (IndexedDB meta, mirrored in localStorage). */
+export async function getProjectOrder(): Promise<string[]> {
+  try {
+    const db = await getDb();
+    const row = await db.get('meta', PROJECT_ORDER_KEY);
+    if (row && typeof row.value === 'string') return JSON.parse(row.value) as string[];
+  } catch {
+    // fall through to localStorage
+  }
+  try {
+    return JSON.parse(localStorage.getItem(PROJECT_ORDER_LS) ?? '[]') as string[];
+  } catch {
+    return [];
+  }
+}
+
+export async function saveProjectOrder(order: string[]): Promise<void> {
+  const value = JSON.stringify(order);
+  try {
+    localStorage.setItem(PROJECT_ORDER_LS, value);
+  } catch {
+    // ignore
+  }
+  const db = await getDb();
+  await db.put('meta', { key: PROJECT_ORDER_KEY, value });
 }
 
 export async function saveProject(project: Project): Promise<void> {

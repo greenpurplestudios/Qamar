@@ -3,6 +3,7 @@ import { ArrowDown, ArrowUp, Copy, Eye, EyeOff, Lock, Trash2, Unlock, X } from '
 import { useProjectStore } from '../store/useProjectStore';
 import { InspectorPanel } from './InspectorPanel';
 import { LayersPanel } from './LayersPanel';
+import { t, useLang } from '../i18n';
 
 export type SheetMode = 'props' | 'layers';
 
@@ -16,6 +17,7 @@ interface PropertySheetProps {
  * Swipe the grip down (or tap ×) to dismiss.
  */
 export const PropertySheet: React.FC<PropertySheetProps> = ({ mode, onClose }) => {
+  const { dir } = useLang();
   const activeProject = useProjectStore((s) => s.activeProject);
   const selectedLayerId = useProjectStore((s) => s.selectedLayerId);
   const compositionStack = useProjectStore((s) => s.compositionStack);
@@ -59,8 +61,9 @@ export const PropertySheet: React.FC<PropertySheetProps> = ({ mode, onClose }) =
   return (
     <div
       ref={sheetRef}
+      dir={dir}
       role="dialog"
-      aria-label={mode === 'layers' ? 'Layers' : 'Layer properties'}
+      aria-label={mode === 'layers' ? t('Layers') : t('Layer properties')}
       data-testid="property-sheet"
       className="absolute inset-0 z-30 flex flex-col bg-[var(--bg-panel)] border-t border-[var(--accent)] qamar-sheet-enter shadow-2xl"
     >
@@ -77,10 +80,10 @@ export const PropertySheet: React.FC<PropertySheetProps> = ({ mode, onClose }) =
         <div className="h-10 px-2 flex items-center gap-1.5">
           <div className="min-w-0 flex-1">
             <div className="qamar-micro leading-none">
-              {mode === 'layers' ? 'Composition' : layer ? layer.type : 'No selection'}
+              {mode === 'layers' ? t('Composition') : layer ? t(layer.type) : t('No selection')}
             </div>
             <div className="text-[13px] font-semibold text-[var(--text-main)] truncate">
-              {mode === 'layers' ? comp?.name ?? 'Layers' : layer?.name ?? 'Tap a layer bar'}
+              {mode === 'layers' ? comp?.name ?? t('Layers') : layer?.name ?? t('Tap a layer bar')}
             </div>
           </div>
 
@@ -90,7 +93,7 @@ export const PropertySheet: React.FC<PropertySheetProps> = ({ mode, onClose }) =
                 type="button"
                 className={iconBtn}
                 onClick={() => updateLayer(layer.id, { visible: !layer.visible }, true, 'Toggle Visibility')}
-                aria-label={layer.visible ? 'Hide layer' : 'Show layer'}
+                aria-label={layer.visible ? t('Hide layer') : t('Show layer')}
               >
                 {layer.visible ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />}
               </button>
@@ -98,7 +101,7 @@ export const PropertySheet: React.FC<PropertySheetProps> = ({ mode, onClose }) =
                 type="button"
                 className={iconBtn}
                 onClick={() => updateLayer(layer.id, { locked: !layer.locked }, true, 'Toggle Lock')}
-                aria-label={layer.locked ? 'Unlock layer' : 'Lock layer'}
+                aria-label={layer.locked ? t('Unlock layer') : t('Lock layer')}
               >
                 {layer.locked ? <Lock className="w-4 h-4 text-[var(--amber)]" /> : <Unlock className="w-4 h-4" />}
               </button>
@@ -106,7 +109,7 @@ export const PropertySheet: React.FC<PropertySheetProps> = ({ mode, onClose }) =
                 type="button"
                 className={`${iconBtn} hidden min-[400px]:flex`}
                 onClick={() => moveLayerOrder(layer.id, 'up')}
-                aria-label="Move layer up"
+                aria-label={t("Move layer up")}
               >
                 <ArrowUp className="w-4 h-4" />
               </button>
@@ -114,7 +117,7 @@ export const PropertySheet: React.FC<PropertySheetProps> = ({ mode, onClose }) =
                 type="button"
                 className={`${iconBtn} hidden min-[400px]:flex`}
                 onClick={() => moveLayerOrder(layer.id, 'down')}
-                aria-label="Move layer down"
+                aria-label={t("Move layer down")}
               >
                 <ArrowDown className="w-4 h-4" />
               </button>
@@ -122,7 +125,7 @@ export const PropertySheet: React.FC<PropertySheetProps> = ({ mode, onClose }) =
                 type="button"
                 className={iconBtn}
                 onClick={() => duplicateLayer(layer.id)}
-                aria-label="Duplicate layer"
+                aria-label={t("Duplicate layer")}
               >
                 <Copy className="w-4 h-4" />
               </button>
@@ -133,7 +136,7 @@ export const PropertySheet: React.FC<PropertySheetProps> = ({ mode, onClose }) =
                   deleteLayer(layer.id);
                   onClose();
                 }}
-                aria-label="Delete layer"
+                aria-label={t("Delete layer")}
               >
                 <Trash2 className="w-4 h-4" />
               </button>
@@ -143,7 +146,7 @@ export const PropertySheet: React.FC<PropertySheetProps> = ({ mode, onClose }) =
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close sheet"
+            aria-label={t("Close sheet")}
             className={`${iconBtn} text-[var(--text-main)] ml-1`}
           >
             <X className="w-4 h-4" />

@@ -20,10 +20,11 @@ import { useToolStore } from '../store/useToolStore';
 import { useTimelineStore } from '../store/useTimelineStore';
 import { computeFitViewport, useViewportStore } from '../store/useViewportStore';
 import { DEFAULT_TEXT_STYLE } from '../engine/textRenderer';
-import { evaluateLayerAtFrame } from '../engine/animationEvaluator';
+import { evaluateLayerAtFrame, getActiveAssetId } from '../engine/animationEvaluator';
 import { roundTo } from '../engine/transformMath';
 import { DiagnosticScreen } from './ErrorBoundary';
 import { AddLayerMenu } from './AddLayerMenu';
+import { t } from '../i18n';
 
 export const PixiViewport: React.FC = () => {
   const hostRef = useRef<HTMLDivElement | null>(null);
@@ -93,14 +94,14 @@ export const PixiViewport: React.FC = () => {
         const state = useProjectStore.getState();
         if (state.undoStack.length > 0) {
           state.undo();
-          state.setNotice('Undo (2-finger tap)');
+          state.setNotice(t('Undo (2-finger tap)'));
         }
       },
       onRedo: () => {
         const state = useProjectStore.getState();
         if (state.redoStack.length > 0) {
           state.redo();
-          state.setNotice('Redo (3-finger tap)');
+          state.setNotice(t('Redo (3-finger tap)'));
         }
       },
       updateTransform: (layerId, patch) =>
@@ -112,16 +113,21 @@ export const PixiViewport: React.FC = () => {
         const comp = state.getActiveComposition();
         if (!comp) return null;
         const selected = comp.layers.find((l) => l.id === state.selectedLayerId);
-        if (selected && (selected.type === 'paint' || selected.type === 'image') && selected.assetId) {
+        const frameNow = useTimelineStore.getState().currentFrame;
+        if (
+          selected &&
+          (selected.type === 'paint' || selected.type === 'image') &&
+          getActiveAssetId(selected, frameNow)
+        ) {
           if (selected.locked) {
-            state.setNotice('Selected layer is locked. Unlock it to draw.');
+            state.setNotice(t('Selected layer is locked. Unlock it to draw.'));
             return null;
           }
           return selected;
         }
         for (let i = comp.layers.length - 1; i >= 0; i--) {
           const l = comp.layers[i];
-          if (l.type === 'paint' && l.visible && !l.locked && l.assetId) {
+          if (l.type === 'paint' && l.visible && !l.locked && getActiveAssetId(l, frameNow)) {
             state.selectLayer(l.id);
             return l;
           }
@@ -136,7 +142,7 @@ export const PixiViewport: React.FC = () => {
       setTool: (tool) => useToolStore.getState().setActiveTool(tool),
       liftLasso: (layerId, polygon) =>
         useProjectStore.getState().liftLassoSelection(layerId, polygon),
-      notify: (msg) => useProjectStore.getState().setNotice(msg),
+      notify: (msg, vars) => useProjectStore.getState().setNotice(t(msg, vars)),
     });
 
     engineRef.current = engine;
@@ -265,14 +271,14 @@ export const PixiViewport: React.FC = () => {
         <div className="absolute inset-0 z-30">
           <DiagnosticScreen
             compact
-            title="WebGL canvas could not initialize"
-            subtitle="PixiJS requires hardware-accelerated WebGL. Check browser graphics settings or tap Retry Canvas below."
+            title={t("WebGL canvas could not initialize")}
+            subtitle={t("PixiJS requires hardware-accelerated WebGL. Check browser graphics settings or tap Retry Canvas below.")}
             error={webglError}
             onRetry={() => {
               setWebglError(null);
               setMountAttempt((n) => n + 1);
             }}
-            retryLabel="Retry Canvas"
+            retryLabel={t("Retry Canvas")}
           />
         </div>
       )}
@@ -280,9 +286,9 @@ export const PixiViewport: React.FC = () => {
       {/* Active Onion Skin subtle indicator */}
       {onionSkinEnabled && !focusMode && (
         <div className="pointer-events-none absolute top-2 left-1/2 -translate-x-1/2 z-10 px-2.5 py-1 rounded-[2px] bg-[var(--bg-elevated)] border border-[var(--mint)]/40 text-[11px] font-medium text-[var(--mint)] flex items-center gap-2">
-          <span>Onion Skin</span>
-          <span className="text-[var(--accent-soft)]">Prev</span>
-          <span className="text-[var(--mint)]">Next</span>
+          <span>{t("Onion Skin")}</span>
+          <span className="text-[var(--accent-soft)]">{t("Prev")}</span>
+          <span className="text-[var(--mint)]">{t("Next")}</span>
         </div>
       )}
 
@@ -296,11 +302,11 @@ export const PixiViewport: React.FC = () => {
             <button
               type="button"
               onClick={() => setEditingTextLayerId(null)}
-              aria-label="Finish editing text"
+              aria-label={t("Finish editing text")}
               className="min-h-[36px] px-2.5 rounded-[2px] bg-[var(--accent)] hover:bg-[var(--accent-strong)] border border-[var(--accent-soft)]/40 text-xs font-semibold text-[var(--on-accent)] inline-flex items-center gap-1"
             >
               <Check className="w-3.5 h-3.5" />
-              Done
+              {t("Done")}
             </button>
           </div>
           <textarea
@@ -323,12 +329,12 @@ export const PixiViewport: React.FC = () => {
       {!focusMode && showCanvasNudgePad && (
         <div
           data-testid="canvas-nudge-pad"
-          aria-label="Canvas corner Precision Nudge Pad"
+          aria-label={t("Canvas corner Precision Nudge Pad")}
           className="absolute bottom-14 right-2 z-20 w-[184px] rounded-[2px] bg-[var(--bg-panel)]/95 border border-[var(--border)] shadow-2xl p-2 space-y-2"
         >
           <div className="flex items-center justify-between gap-1 pb-1.5 border-b border-[var(--border)]">
             <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[var(--text-main)]">
-              1px Rig Nudge
+              {t("1px Rig Nudge")}
             </span>
             <div className="flex items-center gap-1">
               <button
@@ -340,7 +346,7 @@ export const PixiViewport: React.FC = () => {
                     : 'bg-[var(--bg-app)] border-[var(--border)] text-[var(--text-muted)]'
                 }`}
               >
-                1px
+                {t("1px")}
               </button>
               <button
                 type="button"
@@ -351,12 +357,12 @@ export const PixiViewport: React.FC = () => {
                     : 'bg-[var(--bg-app)] border-[var(--border)] text-[var(--text-muted)]'
                 }`}
               >
-                10px
+                {t("10px")}
               </button>
               <button
                 type="button"
                 onClick={() => setShowCanvasNudgePad(false)}
-                aria-label="Close canvas nudge pad"
+                aria-label={t("Close canvas nudge pad")}
                 className="w-6 h-6 flex items-center justify-center rounded-[2px] bg-[var(--bg-app)] border border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--text-main)]"
               >
                 <X className="w-3.5 h-3.5" />
@@ -376,7 +382,7 @@ export const PixiViewport: React.FC = () => {
               }`}
             >
               <Move className="w-3 h-3 text-[var(--accent)]" />
-              Layer Pos
+              {t("Layer Pos")}
             </button>
             <button
               type="button"
@@ -388,7 +394,7 @@ export const PixiViewport: React.FC = () => {
               }`}
             >
               <Crosshair className="w-3 h-3 text-[var(--amber)]" />
-              Pivot
+              {t("Pivot")}
             </button>
           </div>
 
@@ -439,8 +445,8 @@ export const PixiViewport: React.FC = () => {
                   );
                 }
               }}
-              aria-label="Center selected layer or pivot"
-              title="Center selected layer or pivot"
+              aria-label={t("Center selected layer or pivot")}
+              title={t("Center selected layer or pivot")}
               className="min-h-[42px] min-w-[42px] flex items-center justify-center rounded-[2px] bg-[var(--bg-app)] hover:bg-[var(--bg-elevated)] border border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--text-main)] disabled:opacity-35 transition-colors"
             >
               <RotateCcw className="w-3.5 h-3.5" />
@@ -479,30 +485,30 @@ export const PixiViewport: React.FC = () => {
           <button
             type="button"
             onClick={togglePlay}
-            aria-label={isPlaying ? 'Pause animation preview' : 'Play animation preview'}
+            aria-label={isPlaying ? t('Pause animation preview') : t('Play animation preview')}
             className="min-h-[44px] px-4 rounded-[2px] bg-[var(--accent)] hover:bg-[var(--accent-strong)] border border-[var(--accent-soft)]/40 qamar-active-glow text-xs font-semibold text-[var(--on-accent)] inline-flex items-center gap-1.5 transition-all"
           >
             {isPlaying ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
-            {isPlaying ? 'Pause' : 'Play'}
+            {isPlaying ? t('Pause') : t('Play')}
           </button>
           <button
             type="button"
             onClick={() => {
               if (activeComp) resetView(activeComp.width, activeComp.height);
             }}
-            aria-label="Reset canvas view"
+            aria-label={t("Reset canvas view")}
             className="min-h-[44px] px-3 rounded-[2px] bg-[var(--bg-elevated)] hover:bg-[var(--border)] border border-[var(--border)] text-xs font-medium text-[var(--text-main)] whitespace-nowrap transition-colors"
           >
-            Fit
+            {t("Fit")}
           </button>
           <button
             type="button"
             onClick={toggleFocusMode}
-            aria-label="Exit focus mode"
+            aria-label={t("Exit focus mode")}
             className="min-h-[44px] px-3.5 rounded-[2px] bg-[var(--bg-elevated)] hover:bg-[var(--border)] border border-[var(--border)] text-xs font-medium text-[var(--text-main)] inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
           >
             <Minimize2 className="w-3.5 h-3.5 text-[var(--accent)]" />
-            Exit Focus
+            {t("Exit Focus")}
           </button>
         </div>
       ) : (
@@ -510,12 +516,12 @@ export const PixiViewport: React.FC = () => {
         <>
           <div
             className="absolute bottom-2 left-2 z-10 flex items-center gap-1"
-            aria-label="Playback and view controls"
+            aria-label={t("Playback and view controls")}
           >
             <button
               type="button"
               onClick={togglePlay}
-              aria-label={isPlaying ? 'Pause animation preview' : 'Play animation preview'}
+              aria-label={isPlaying ? t('Pause animation preview') : t('Play animation preview')}
               className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-[2px] bg-[var(--accent)] border border-[var(--accent)] text-[var(--on-accent)]"
             >
               {isPlaying ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
@@ -525,8 +531,8 @@ export const PixiViewport: React.FC = () => {
               onClick={() => {
                 if (activeComp) resetView(activeComp.width, activeComp.height);
               }}
-              aria-label="Fit view"
-              title="Fit & straighten view"
+              aria-label={t("Fit view")}
+              title={t("Fit & straighten view")}
               className="min-h-[40px] px-2 flex items-center gap-1.5 rounded-[2px] bg-[var(--bg-panel)]/95 border border-[var(--border)] text-[var(--text-main)]"
             >
               <Maximize2 className="w-3.5 h-3.5 text-[var(--accent)]" />
@@ -544,10 +550,10 @@ export const PixiViewport: React.FC = () => {
             <button
               type="button"
               onClick={toggleCanvasNudgePad}
-              aria-label="Toggle 1px nudge D-pad"
+              aria-label={t("Toggle 1px nudge D-pad")}
               aria-pressed={showCanvasNudgePad}
               data-testid="toggle-canvas-nudge-pad"
-              title="1px Nudge D-Pad"
+              title={t("1px Nudge D-Pad")}
               className={`min-h-[40px] min-w-[40px] flex items-center justify-center rounded-[2px] border transition-colors ${
                 showCanvasNudgePad
                   ? 'bg-[var(--accent)] border-[var(--accent)] text-[var(--on-accent)]'

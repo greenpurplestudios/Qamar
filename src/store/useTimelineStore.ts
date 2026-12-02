@@ -5,6 +5,10 @@ import type {
   SelectedKeyframeRef,
 } from '../types/qamar';
 
+export const MIN_PX_PER_SEC = 1.5;
+export const MAX_PX_PER_SEC = 6000;
+export const DEFAULT_PX_PER_SEC = 180;
+
 export interface CopiedKeyframePayload {
   property: AnimatableProperty;
   value: number;
@@ -18,6 +22,7 @@ interface TimelineStoreState {
   onionSkinEnabled: boolean;
   autoKeyframe: boolean;
   magneticSnap: boolean;
+  /** Timeline zoom in pixels per second (≈1.5 px/s shows minutes, 6000 px/s shows milliseconds) */
   timelineZoom: number;
   timelineExpanded: boolean;
   focusMode: boolean;
@@ -55,7 +60,7 @@ export const useTimelineStore = create<TimelineStoreState>((set) => ({
   onionSkinEnabled: false,
   autoKeyframe: false,
   magneticSnap: true,
-  timelineZoom: 1,
+  timelineZoom: DEFAULT_PX_PER_SEC,
   timelineExpanded: true,
   focusMode: false,
 
@@ -95,7 +100,7 @@ export const useTimelineStore = create<TimelineStoreState>((set) => ({
   toggleAutoKeyframe: () => set((s) => ({ autoKeyframe: !s.autoKeyframe })),
   toggleMagneticSnap: () => set((s) => ({ magneticSnap: !s.magneticSnap })),
   setTimelineZoom: (zoom) =>
-    set({ timelineZoom: Math.max(1, Math.min(6, Number(zoom.toFixed(2)))) }),
+    set({ timelineZoom: Math.max(MIN_PX_PER_SEC, Math.min(MAX_PX_PER_SEC, zoom)) }),
   setTimelineExpanded: (timelineExpanded) => set({ timelineExpanded }),
   toggleFocusMode: () => set((s) => ({ focusMode: !s.focusMode })),
   setFocusMode: (focusMode) => set({ focusMode }),

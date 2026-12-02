@@ -1,0 +1,16 @@
+{
+  "name": "Qamar — 2D Motion Graphics & Animation Studio",
+  "short_name": "Qamar",
+  "description": "Local-first 2D motion graphics, keyframe animation, and rigging studio for touchscreens.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#070A10",
+  "theme_color": "#070A10",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

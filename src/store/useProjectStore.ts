@@ -1,12 +1,14 @@
 import { create } from 'zustand';
 import type {
   AnimatableProperty,
-  AudioTrack,
+  AudioClip,
+  AudioSource,
   Composition,
   EasingCurve,
   HistorySnapshot,
   Keyframe,
   Layer,
+  LayerClip,
   LayerKeyframes,
   LayerTransform,
   LoopMode,
@@ -25,6 +27,7 @@ import {
   createBlankDataUrl,
   createBlankProject,
   deleteProject as dbDeleteProject,
+  saveProjectOrder,
   listProjects,
   loadProject,
   saveProject,
@@ -44,6 +47,7 @@ import {
 import {
   DEFAULT_EASING_CURVE,
   evaluateLayerAtFrame,
+  getActiveAssetId,
   sortKeyframes,
 } from '../engine/animationEvaluator';
 import { DEFAULT_TEXT_STYLE } from '../engine/textRenderer';
@@ -52,8 +56,9 @@ import {
   createDefaultShaderEffect,
   evaluateShaderEffectAtFrame,
 } from '../engine/shaderFilters';
-import { snapFrameToBeat } from '../engine/audioEngine';
+import { snapFrameToBeat, splitAudioClipAt } from '../engine/audioEngine';
 import { useTimelineStore } from './useTimelineStore';
+import { t } from '../i18n';
 
 const MAX_HISTORY = 50;
 let autoSaveTimer: ReturnType<typeof setTimeout> | null = null;
@@ -121,6 +126,8 @@ interface ProjectStoreState {
   openProject: (id: string) => Promise<void>;
   closeProject: () => Promise<void>;
   deleteSavedProject: (id: string) => Promise<void>;
+  /** Long-press drag reorder of Project Hub cards (persisted) */
+  reorderProjects: (fromIndex: number, toIndex: number) => void;
   duplicateSavedProject: (id: string) => Promise<void>;
   importProjectJson: (rawJson: string) => Promise<Project>;
   exportActiveProjectJson: () => string | null;
@@ -270,8 +277,17 @@ interface ProjectStoreState {
   ) => void;
 
   // Phase 3 Audio Track & Beat-Sync Markers
-  setAudioTrack: (track: AudioTrack | null) => void;
-  updateAudioTrack: (patch: Partial<AudioTrack>) => void;
+  addAudioSource: (source: AudioSource, options?: { track?: number; startFrame?: number }) => void;
+  updateAudioClip: (clipId: string, patch: Partial<AudioClip>, recordHistory?: boolean) => void;
+  removeAudioClip: (clipId: string) => void;
+  splitAudioClip: (clipId: string, frame: number) => void;
+  replaceAudioClipSource: (clipId: string, source: AudioSource, label: string) => void;
+
+  // Multi-clip image sequences on a single layer row
+  addImageClips: (files: File[], layerId?: string | null) => Promise<void>;
+  updateLayerClip: (layerId: string, clipId: string, patch: Partial<LayerClip>, recordHistory?: boolean) => void;
+  splitLayerClip: (layerId: string, clipId: string, frame: number) => void;
+  removeLayerClip: (layerId: string, clipId: string) => void;
   toggleBeatMarkerAtFrame: (frame: number) => void;
   clearBeatMarkers: () => void;
 
@@ -287,17 +303,33 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => {
     if (autoSaveTimer) clearTimeout(autoSaveTimer);
     set({ saveState: 'saving' });
     autoSaveTimer = setTimeout(async () => {
-      const proj = get().activeProject;
+      const st = get();
+      let proj = st.activeProject;
       if (!proj) return;
+      // Drop audio media no longer referenced by any clip (current or in undo/redo history)
+      if (proj.audioSources) {
+        const used = new Set<string>();
+        for (const c of proj.audioClips ?? []) used.add(c.sourceId);
+        for (const snap of [...st.undoStack, ...st.redoStack]) {
+          for (const c of snap.audioClips ?? []) used.add(c.sourceId);
+        }
+        const kept = Object.fromEntries(
+          Object.entries(proj.audioSources).filter(([id]) => used.has(id))
+        );
+        if (Object.keys(kept).length !== Object.keys(proj.audioSources).length) {
+          proj = { ...proj, audioSources: kept };
+          set({ activeProject: proj });
+        }
+      }
       try {
         await saveProject(proj);
         const summary = toProjectSummary(proj);
         set((s) => ({
           saveState: 'saved',
-          projects: [
-            summary,
-            ...s.projects.filter((p) => p.id !== summary.id),
-          ].sort((a, b) => b.updatedAt - a.updatedAt),
+          // Keep the user's custom hub order: update in place, new projects go first
+          projects: s.projects.some((p) => p.id === summary.id)
+            ? s.projects.map((p) => (p.id === summary.id ? summary : p))
+            : [summary, ...s.projects],
         }));
       } catch {
         set({ saveState: 'error' });
@@ -312,6 +344,7 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => {
       compositions: cloneCompositions(s.activeProject.compositions),
       assets: cloneAssets(s.activeProject.assets),
       beatMarkers: s.activeProject.beatMarkers ? [...s.activeProject.beatMarkers] : undefined,
+      audioClips: s.activeProject.audioClips ? structuredClone(s.activeProject.audioClips) : [],
       selectedLayerId: s.selectedLayerId,
       compositionStack: [...s.compositionStack],
       label,
@@ -392,14 +425,16 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => {
         undoStack: [],
         redoStack: [],
         saveState: 'saved',
-        projects: [summary, ...s.projects.filter((p) => p.id !== summary.id)],
+        projects: s.projects.some((p) => p.id === summary.id)
+          ? s.projects.map((p) => (p.id === summary.id ? summary : p))
+          : [summary, ...s.projects],
       }));
     },
 
     openProject: async (id) => {
       const project = await loadProject(id);
       if (!project) {
-        set({ notice: 'Project could not be found in local storage.' });
+        set({ notice: t('Project could not be found in local storage.') });
         return;
       }
       rasterCache.clearAll();
@@ -445,6 +480,15 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => {
       }));
     },
 
+    reorderProjects: (fromIndex, toIndex) => {
+      const list = [...get().projects];
+      if (fromIndex < 0 || toIndex < 0 || fromIndex >= list.length || toIndex >= list.length) return;
+      const [moved] = list.splice(fromIndex, 1);
+      list.splice(toIndex, 0, moved);
+      set({ projects: list });
+      void saveProjectOrder(list.map((p) => p.id));
+    },
+
     duplicateSavedProject: async (id) => {
       const orig = await loadProject(id);
       if (!orig) return;
@@ -475,7 +519,7 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => {
       const summary = toProjectSummary(imported);
       set((s) => ({
         projects: [summary, ...s.projects],
-        notice: `Imported "${imported.name}" to local storage.`,
+        notice: t('Imported "{name}" to local storage.', { name: imported.name }),
       }));
       return imported;
     },
@@ -564,6 +608,10 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => {
           previous.beatMarkers !== undefined
             ? [...previous.beatMarkers]
             : s.activeProject.beatMarkers,
+        audioClips:
+          previous.audioClips !== undefined
+            ? structuredClone(previous.audioClips)
+            : s.activeProject.audioClips,
         updatedAt: Date.now(),
       };
 
@@ -590,6 +638,8 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => {
         assets: cloneAssets(next.assets),
         beatMarkers:
           next.beatMarkers !== undefined ? [...next.beatMarkers] : s.activeProject.beatMarkers,
+        audioClips:
+          next.audioClips !== undefined ? structuredClone(next.audioClips) : s.activeProject.audioClips,
         updatedAt: Date.now(),
       };
 
@@ -969,11 +1019,21 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => {
         nextComps[newCompId] = clonedNested;
       }
 
+      // Sequence clips get their own drawing copies so the duplicate can be edited independently
+      const clonedClips = orig.clips?.map((clip) => {
+        const src = proj.assets[clip.assetId];
+        if (!src) return { ...clip, id: makeId('clip') };
+        const copyId = makeId('asset');
+        nextAssets[copyId] = { ...src, id: copyId };
+        return { ...clip, id: makeId('clip'), assetId: copyId };
+      });
+
       const clone: Layer = {
         ...structuredClone(orig),
         id: newId,
         name: `${orig.name} Copy`,
         assetId: newAssetId,
+        clips: clonedClips,
         compositionId: newCompId,
         transform: {
           ...orig.transform,
@@ -1197,7 +1257,7 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => {
       if (child.parentId === parentId) return;
 
       if (wouldCreateCycle(childId, parentId, comp.layers)) {
-        set({ notice: 'Cannot link a layer to itself or one of its own children.' });
+        set({ notice: t('Cannot link a layer to itself or one of its own children.') });
         return;
       }
 
@@ -1328,24 +1388,26 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => {
       if (!proj || !comp || polygon.length < 3) return;
       const index = comp.layers.findIndex((l) => l.id === layerId);
       const layer = comp.layers[index];
-      if (!layer || !layer.assetId || !proj.assets[layer.assetId]) return;
+      const activeAsset = layer ? getActiveAssetId(layer, useTimelineStore.getState().currentFrame) : undefined;
+      if (!layer || !activeAsset || !proj.assets[activeAsset]) return;
 
-      const result = rasterCache.extractPolygon(layer.assetId, polygon);
+      const result = rasterCache.extractPolygon(activeAsset, polygon);
       if (!result) {
-        set({ notice: 'Nothing to lift inside that lasso.' });
+        set({ notice: t('Nothing to lift inside that lasso.') });
         return;
       }
 
       const snap = makeSnapshot('Lasso Selection');
       const newAssetId = makeId('asset');
       const newLayerId = makeId('layer');
-      const sourceAsset = proj.assets[layer.assetId];
+      const sourceAsset = proj.assets[activeAsset];
       const lifted: Layer = {
         ...structuredClone(layer),
         id: newLayerId,
         name: `${layer.name} · Selection`,
         type: 'paint',
         assetId: newAssetId,
+        clips: undefined,
         clipToBelow: false,
       };
       const layers = [...comp.layers];
@@ -1357,7 +1419,7 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => {
           updatedAt: Date.now(),
           assets: {
             ...proj.assets,
-            [layer.assetId]: { ...sourceAsset, dataUrl: result.remainingDataUrl },
+            [activeAsset]: { ...sourceAsset, dataUrl: result.remainingDataUrl },
             [newAssetId]: {
               id: newAssetId,
               name: lifted.name,
@@ -1371,7 +1433,7 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => {
         selectedLayerId: newLayerId,
         undoStack: snap ? [...s.undoStack.slice(-(MAX_HISTORY - 1)), snap] : s.undoStack,
         redoStack: [],
-        notice: 'Selection lifted to a new layer — drag to transform.',
+        notice: t('Selection lifted to a new layer — drag to transform.'),
       });
       scheduleAutoSave();
     },
@@ -1775,34 +1837,354 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => {
       );
     },
 
-    setAudioTrack: (track) => {
+    addAudioSource: (source, options) => {
       const s = get();
-      if (!s.activeProject) return;
+      const proj = s.activeProject;
+      if (!proj) return;
+      const snap = makeSnapshot('Add Audio');
+      const clips = proj.audioClips ?? [];
+      const fps = proj.fps;
+      const startFrame = Math.max(0, Math.round(options?.startFrame ?? useTimelineStore.getState().currentFrame));
+      const endFrame = startFrame + source.durationSec * fps;
+      // First lane with no overlap at the drop position, else a new lane
+      let track = options?.track;
+      if (track === undefined) {
+        const lanes = Math.max(0, ...clips.map((c) => c.track + 1));
+        track = lanes;
+        for (let lane = 0; lane < lanes; lane++) {
+          const overlaps = clips.some(
+            (c) =>
+              c.track === lane &&
+              c.startFrame < endFrame &&
+              c.startFrame + c.durationSec * fps > startFrame
+          );
+          if (!overlaps) {
+            track = lane;
+            break;
+          }
+        }
+      }
+      const clip: AudioClip = {
+        id: makeId('aclip'),
+        name: source.name,
+        sourceId: source.id,
+        track,
+        startFrame,
+        sourceInSec: 0,
+        durationSec: source.durationSec,
+        volume: 1,
+        muted: false,
+        solo: false,
+        fadeInSec: 0,
+        fadeOutSec: 0,
+      };
       set({
         activeProject: {
-          ...s.activeProject,
-          audioTrack: track,
+          ...proj,
+          audioSources: { ...(proj.audioSources ?? {}), [source.id]: source },
+          audioClips: [...clips, clip],
           updatedAt: Date.now(),
         },
-        notice: track ? `Loaded audio "${track.name}" (${track.durationSec.toFixed(1)}s).` : 'Removed audio track.',
+        undoStack: snap ? [...s.undoStack.slice(-(MAX_HISTORY - 1)), snap] : s.undoStack,
+        redoStack: [],
+        notice: t('Added "{name}" ({sec}s) to audio track {n}.', { name: source.name, sec: source.durationSec.toFixed(1), n: track + 1 }),
       });
       scheduleAutoSave();
     },
 
-    updateAudioTrack: (patch) => {
+    updateAudioClip: (clipId, patch, recordHistory = false) => {
       const s = get();
-      if (!s.activeProject?.audioTrack) return;
+      const proj = s.activeProject;
+      if (!proj?.audioClips) return;
+      const snap = recordHistory ? makeSnapshot('Edit Audio Clip') : null;
       set({
         activeProject: {
-          ...s.activeProject,
-          audioTrack: {
-            ...s.activeProject.audioTrack,
-            ...patch,
-          },
+          ...proj,
+          audioClips: proj.audioClips.map((c) => (c.id === clipId ? { ...c, ...patch } : c)),
           updatedAt: Date.now(),
         },
+        ...(snap
+          ? { undoStack: [...s.undoStack.slice(-(MAX_HISTORY - 1)), snap], redoStack: [] }
+          : {}),
       });
       scheduleAutoSave();
+    },
+
+    removeAudioClip: (clipId) => {
+      const s = get();
+      const proj = s.activeProject;
+      if (!proj?.audioClips) return;
+      const snap = makeSnapshot('Delete Audio Clip');
+      set({
+        activeProject: {
+          ...proj,
+          audioClips: proj.audioClips.filter((c) => c.id !== clipId),
+          updatedAt: Date.now(),
+        },
+        undoStack: snap ? [...s.undoStack.slice(-(MAX_HISTORY - 1)), snap] : s.undoStack,
+        redoStack: [],
+      });
+      scheduleAutoSave();
+    },
+
+    splitAudioClip: (clipId, frame) => {
+      const s = get();
+      const proj = s.activeProject;
+      const clip = proj?.audioClips?.find((c) => c.id === clipId);
+      if (!proj || !clip) return;
+      const parts = splitAudioClipAt(clip, frame, proj.fps, makeId('aclip'));
+      if (!parts) {
+        set({ notice: t('Move the playhead inside the clip to split it.') });
+        return;
+      }
+      const snap = makeSnapshot('Split Audio Clip');
+      set({
+        activeProject: {
+          ...proj,
+          audioClips: proj.audioClips!.flatMap((c) => (c.id === clipId ? parts : [c])),
+          updatedAt: Date.now(),
+        },
+        undoStack: snap ? [...s.undoStack.slice(-(MAX_HISTORY - 1)), snap] : s.undoStack,
+        redoStack: [],
+      });
+      scheduleAutoSave();
+    },
+
+    replaceAudioClipSource: (clipId, source, label) => {
+      const s = get();
+      const proj = s.activeProject;
+      if (!proj?.audioClips) return;
+      const snap = makeSnapshot(label);
+      set({
+        activeProject: {
+          ...proj,
+          audioSources: { ...(proj.audioSources ?? {}), [source.id]: source },
+          audioClips: proj.audioClips.map((c) =>
+            c.id === clipId
+              ? {
+                  ...c,
+                  sourceId: source.id,
+                  name: source.name,
+                  durationSec: Math.min(c.durationSec, Math.max(0.01, source.durationSec - c.sourceInSec)),
+                }
+              : c
+          ),
+          updatedAt: Date.now(),
+        },
+        undoStack: snap ? [...s.undoStack.slice(-(MAX_HISTORY - 1)), snap] : s.undoStack,
+        redoStack: [],
+      });
+      scheduleAutoSave();
+    },
+
+    addImageClips: async (files, layerId) => {
+      const s0 = get();
+      const proj0 = s0.activeProject;
+      const comp0 = s0.getActiveComposition();
+      if (!proj0 || !comp0 || files.length === 0) return;
+      const target = layerId ? comp0.layers.find((l) => l.id === layerId) ?? null : null;
+      const boxW = target ? target.width : Math.round(Math.min(comp0.width, comp0.height) * 0.6);
+      const boxH = target ? target.height : boxW;
+
+      // Render each image "contain"-fitted into the layer box so all clips share one frame.
+      const rendered = await Promise.all(
+        files.map(
+          (file) =>
+            new Promise<{ name: string; dataUrl: string } | null>((resolve) => {
+              const url = URL.createObjectURL(file);
+              const img = new Image();
+              img.onload = () => {
+                const c = document.createElement('canvas');
+                c.width = boxW;
+                c.height = boxH;
+                const ctx = c.getContext('2d');
+                if (!ctx) {
+                  URL.revokeObjectURL(url);
+                  resolve(null);
+                  return;
+                }
+                const scale = Math.min(boxW / img.naturalWidth, boxH / img.naturalHeight);
+                const w = img.naturalWidth * scale;
+                const h = img.naturalHeight * scale;
+                ctx.drawImage(img, (boxW - w) / 2, (boxH - h) / 2, w, h);
+                URL.revokeObjectURL(url);
+                resolve({ name: file.name.replace(/\.[^/.]+$/, '') || 'Image', dataUrl: c.toDataURL('image/png') });
+              };
+              img.onerror = () => {
+                URL.revokeObjectURL(url);
+                resolve(null);
+              };
+              img.src = url;
+            })
+        )
+      );
+      const images = rendered.filter((r): r is { name: string; dataUrl: string } => r !== null);
+      if (images.length === 0) {
+        set({ notice: t('Could not read those images.') });
+        return;
+      }
+
+      const s = get();
+      const proj = s.activeProject;
+      const comp = s.getActiveComposition();
+      if (!proj || !comp) return;
+      const snap = makeSnapshot('Add Image Clips');
+      const lastFrame = Math.max(0, proj.durationFrames - 1);
+      const clipLen = Math.max(1, Math.round(proj.fps / 4));
+      const playhead = useTimelineStore.getState().currentFrame;
+      const newAssets: Record<string, RasterAsset> = {};
+      const makeClips = (start: number): LayerClip[] =>
+        images.map((img, i) => {
+          const assetId = makeId('asset');
+          newAssets[assetId] = { id: assetId, name: img.name, width: boxW, height: boxH, dataUrl: img.dataUrl };
+          const a = Math.min(lastFrame, start + i * clipLen);
+          return { id: makeId('clip'), name: img.name, assetId, startFrame: a, endFrame: Math.min(lastFrame, a + clipLen - 1) };
+        });
+
+      let layers: Layer[];
+      let selectId: string;
+      const existing = target ? comp.layers.find((l) => l.id === target.id) ?? null : null;
+      if (existing) {
+        let clips = existing.clips ? [...existing.clips] : [];
+        if (clips.length === 0 && existing.assetId) {
+          // Turn the layer's current drawing into the first clip of the sequence
+          const inF = existing.inFrame ?? 0;
+          clips.push({
+            id: makeId('clip'),
+            name: existing.name,
+            assetId: existing.assetId,
+            startFrame: inF,
+            endFrame: Math.max(inF, Math.min(lastFrame, playhead > inF ? playhead - 1 : inF + clipLen - 1)),
+          });
+        }
+        const after = clips.reduce((m, c) => Math.max(m, c.endFrame + 1), 0);
+        const startAt = clips.length > 0 ? Math.max(playhead, after) : playhead;
+        clips = [...clips, ...makeClips(startAt)].sort((a, b) => a.startFrame - b.startFrame);
+        layers = comp.layers.map((l) =>
+          l.id === existing.id ? { ...l, type: l.type === 'paint' ? 'paint' : 'image', clips } : l
+        );
+        selectId = existing.id;
+      } else {
+        const id = makeId('layer');
+        const clips = makeClips(playhead);
+        const newLayer: Layer = {
+          id,
+          name: images.length > 1 ? `Sequence (${images.length})` : images[0].name,
+          type: 'image',
+          assetId: clips[0].assetId,
+          clips,
+          visible: true,
+          locked: false,
+          alphaLock: false,
+          opacity: 1,
+          parentId: null,
+          width: boxW,
+          height: boxH,
+          transform: {
+            x: Math.round(comp.width / 2),
+            y: Math.round(comp.height / 2),
+            scaleX: 1,
+            scaleY: 1,
+            rotation: 0,
+            anchorX: Math.round(boxW / 2),
+            anchorY: Math.round(boxH / 2),
+          },
+        };
+        layers = [...comp.layers, newLayer];
+        selectId = id;
+      }
+
+      set({
+        activeProject: {
+          ...proj,
+          updatedAt: Date.now(),
+          assets: { ...proj.assets, ...newAssets },
+          compositions: { ...proj.compositions, [comp.id]: { ...comp, layers } },
+        },
+        selectedLayerId: selectId,
+        undoStack: snap ? [...s.undoStack.slice(-(MAX_HISTORY - 1)), snap] : s.undoStack,
+        redoStack: [],
+        notice: t('Added {n} image clip(s) to the layer row.', { n: images.length }),
+      });
+      scheduleAutoSave();
+    },
+
+    updateLayerClip: (layerId, clipId, patch, recordHistory = false) => {
+      mutateActiveComposition(
+        (c) => ({
+          ...c,
+          layers: c.layers.map((l) =>
+            l.id === layerId && l.clips
+              ? {
+                  ...l,
+                  clips: l.clips
+                    .map((clip) => (clip.id === clipId ? { ...clip, ...patch } : clip))
+                    .sort((a, b) => a.startFrame - b.startFrame),
+                }
+              : l
+          ),
+        }),
+        { recordHistory, label: 'Edit Clip' }
+      );
+    },
+
+    splitLayerClip: (layerId, clipId, frame) => {
+      const s = get();
+      const proj = s.activeProject;
+      const comp = s.getActiveComposition();
+      const layer = comp?.layers.find((l) => l.id === layerId);
+      const clip = layer?.clips?.find((c) => c.id === clipId);
+      if (!proj || !comp || !layer || !clip) return;
+      const f = Math.round(frame);
+      if (f <= clip.startFrame || f > clip.endFrame) {
+        set({ notice: t('Move the playhead inside the clip to split it.') });
+        return;
+      }
+      // The right half gets its own copy of the drawing so it can be edited independently
+      const srcAsset = proj.assets[clip.assetId];
+      const newAssetId = makeId('asset');
+      const right: LayerClip = { id: makeId('clip'), name: `${clip.name} ·2`, assetId: newAssetId, startFrame: f, endFrame: clip.endFrame };
+      const snap = makeSnapshot('Split Clip');
+      set({
+        activeProject: {
+          ...proj,
+          updatedAt: Date.now(),
+          assets: srcAsset ? { ...proj.assets, [newAssetId]: { ...srcAsset, id: newAssetId } } : proj.assets,
+          compositions: {
+            ...proj.compositions,
+            [comp.id]: {
+              ...comp,
+              layers: comp.layers.map((l) =>
+                l.id === layerId
+                  ? {
+                      ...l,
+                      clips: l.clips!.flatMap((c) =>
+                        c.id === clipId ? [{ ...c, endFrame: f - 1 }, right] : [c]
+                      ),
+                    }
+                  : l
+              ),
+            },
+          },
+        },
+        undoStack: snap ? [...s.undoStack.slice(-(MAX_HISTORY - 1)), snap] : s.undoStack,
+        redoStack: [],
+      });
+      scheduleAutoSave();
+    },
+
+    removeLayerClip: (layerId, clipId) => {
+      mutateActiveComposition(
+        (c) => ({
+          ...c,
+          layers: c.layers.map((l) => {
+            if (l.id !== layerId || !l.clips) return l;
+            const clips = l.clips.filter((clip) => clip.id !== clipId);
+            return { ...l, clips: clips.length > 0 ? clips : undefined };
+          }),
+        }),
+        { recordHistory: true, label: 'Delete Clip' }
+      );
     },
 
     toggleBeatMarkerAtFrame: (frame) => {
