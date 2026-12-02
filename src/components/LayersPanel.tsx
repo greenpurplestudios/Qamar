@@ -30,16 +30,16 @@ import { BLEND_MODE_OPTIONS } from '../engine/shaderFilters';
 function LayerTypeIcon({ type }: { type: Layer['type'] }) {
   switch (type) {
     case 'group':
-      return <FolderOpen className="w-4 h-4 text-[#FBBF24] shrink-0" />;
+      return <FolderOpen className="w-4 h-4 text-[var(--amber)] shrink-0" />;
     case 'paint':
-      return <Paintbrush className="w-4 h-4 text-[#34D399] shrink-0" />;
+      return <Paintbrush className="w-4 h-4 text-[var(--mint)] shrink-0" />;
     case 'image':
       return <ImageIcon className="w-4 h-4 text-[#38BDF8] shrink-0" />;
     case 'text':
       return <Type className="w-4 h-4 text-[#F472B6] shrink-0" />;
     case 'shape':
     default:
-      return <Shapes className="w-4 h-4 text-[#8B5CF6] shrink-0" />;
+      return <Shapes className="w-4 h-4 text-[var(--accent)] shrink-0" />;
   }
 }
 
@@ -79,28 +79,28 @@ export const LayersPanel: React.FC = () => {
   };
 
   return (
-    <div className="flex flex-col h-full min-h-0 bg-[#0D121D]" data-testid="layers-panel">
-      <div className="flex items-center justify-between px-4 py-2.5 bg-[#141C2B] border-b border-[#222C40] shrink-0">
+    <div className="flex flex-col h-full min-h-0 bg-[var(--bg-panel)]" data-testid="layers-panel">
+      <div className="flex items-center justify-between px-4 py-2.5 bg-[var(--bg-elevated)] border-b border-[var(--border)] shrink-0">
         <div className="flex items-center gap-2">
-          <Layers className="w-4 h-4 text-[#8B5CF6]" />
-          <h2 className="font-display text-sm font-semibold text-[#F8FAFC]">
+          <Layers className="w-4 h-4 text-[var(--accent)]" />
+          <h2 className="font-display text-sm font-semibold text-[var(--text-main)]">
             Layers
           </h2>
-          <span className="font-mono text-xs text-[#94A3B8]">
+          <span className="font-mono text-xs text-[var(--text-muted)]">
             {comp.layers.length}
           </span>
         </div>
-        <span className="text-xs text-[#94A3B8] truncate max-w-[140px]">
+        <span className="text-xs text-[var(--text-muted)] truncate max-w-[140px]">
           {comp.name}
         </span>
       </div>
 
       {displayLayers.length === 0 ? (
-        <div className="p-6 text-center text-sm text-[#94A3B8]">
+        <div className="p-6 text-center text-sm text-[var(--text-muted)]">
           No layers in this composition yet. Use the + tool to add text, shapes, paint, images, or groups.
         </div>
       ) : (
-        <div className="flex-1 overflow-y-auto divide-y divide-[#222C40]">
+        <div className="flex-1 overflow-y-auto divide-y divide-[var(--border)]">
           {displayLayers.map((layer) => {
             const isSelected = layer.id === selectedLayerId;
             const parentLayer = layer.parentId ? layerMap.get(layer.parentId) : null;
@@ -143,8 +143,8 @@ export const LayersPanel: React.FC = () => {
                 onDragEnd={() => setDragLayerId(null)}
                 className={`transition-colors ${
                   isSelected
-                    ? 'bg-[#141C2B] ring-1 ring-inset ring-[#8B5CF6]/60'
-                    : 'bg-[#0D121D] hover:bg-[#141C2B]/65'
+                    ? 'bg-[var(--bg-elevated)] ring-1 ring-inset ring-[var(--accent)]/60'
+                    : 'bg-[var(--bg-panel)] hover:bg-[var(--bg-elevated)]/65'
                 }`}
               >
                 {/* Primary Layer Row */}
@@ -162,7 +162,7 @@ export const LayersPanel: React.FC = () => {
                           : `Expand group ${layer.name}`
                       }
                       aria-expanded={Boolean(layer.expanded)}
-                      className="min-h-[36px] min-w-[24px] flex items-center justify-center rounded-[2px] text-[#94A3B8] hover:text-[#F8FAFC] shrink-0"
+                      className="min-h-[36px] min-w-[24px] flex items-center justify-center rounded-[2px] text-[var(--text-muted)] hover:text-[var(--text-main)] shrink-0"
                     >
                       {layer.expanded ? (
                         <ChevronDown className="w-3.5 h-3.5" />
@@ -174,7 +174,7 @@ export const LayersPanel: React.FC = () => {
                     <span
                       title="Clipped to layer below"
                       aria-label="Clipped to layer below"
-                      className="min-w-[22px] pl-1 flex items-center justify-center text-[#34D399] shrink-0"
+                      className="min-w-[22px] pl-1 flex items-center justify-center text-[var(--mint)] shrink-0"
                     >
                       <CornerDownRight className="w-3.5 h-3.5" />
                     </span>
@@ -187,7 +187,7 @@ export const LayersPanel: React.FC = () => {
                     type="button"
                     onClick={() => selectLayer(layer.id)}
                     aria-label={`Select layer ${layer.name}`}
-                    className={`flex-1 min-w-0 min-h-[40px] flex items-center gap-2 text-left rounded-[2px] px-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8B5CF6] ${
+                    className={`flex-1 min-w-0 min-h-[40px] flex items-center gap-2 text-left rounded-[2px] px-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${
                       layer.clipToBelow ? 'pl-1.5' : ''
                     }`}
                   >
@@ -196,29 +196,29 @@ export const LayersPanel: React.FC = () => {
                       <div className="flex items-center gap-1.5 flex-wrap">
                         <span
                           className={`text-[13px] font-medium truncate ${
-                            isSelected ? 'text-[#F8FAFC]' : 'text-[#F8FAFC]/90'
+                            isSelected ? 'text-[var(--text-main)]' : 'text-[var(--text-main)]/90'
                           }`}
                         >
                           {layer.name}
                         </span>
                         {hasKeyframes && (
                           <span title="Has animated keyframes" className="shrink-0">
-                            <Diamond className="w-2.5 h-2.5 text-[#FBBF24] fill-[#FBBF24]" />
+                            <Diamond className="w-2.5 h-2.5 text-[var(--amber)] fill-[var(--amber)]" />
                           </span>
                         )}
                         {activeShaders > 0 && (
                           <span title={`${activeShaders} active WebGL shader(s)`} className="shrink-0">
-                            <Sparkles className="w-3 h-3 text-[#34D399]" />
+                            <Sparkles className="w-3 h-3 text-[var(--mint)]" />
                           </span>
                         )}
                         {activeModifiers > 0 && (
                           <span title={`${activeModifiers} active motion modifier(s)`} className="shrink-0">
-                            <Waves className="w-3 h-3 text-[#8B5CF6]" />
+                            <Waves className="w-3 h-3 text-[var(--accent)]" />
                           </span>
                         )}
                         {layer.clipToBelow && (
                           <span
-                            className="shrink-0 text-[10px] font-semibold px-1.5 py-0.5 rounded-[2px] bg-[#34D399]/18 text-[#34D399] border border-[#34D399]/40"
+                            className="shrink-0 text-[10px] font-semibold px-1.5 py-0.5 rounded-[2px] bg-[var(--mint)]/18 text-[var(--mint)] border border-[var(--mint)]/40"
                             title="Clipping Mask active"
                           >
                             Clip
@@ -226,7 +226,7 @@ export const LayersPanel: React.FC = () => {
                         )}
                         {layer.alphaLock && (
                           <span
-                            className="shrink-0 text-[10px] font-semibold px-1.5 py-0.5 rounded-[2px] bg-[#34D399]/18 text-[#34D399] border border-[#34D399]/40"
+                            className="shrink-0 text-[10px] font-semibold px-1.5 py-0.5 rounded-[2px] bg-[var(--mint)]/18 text-[var(--mint)] border border-[var(--mint)]/40"
                             title="Alpha Lock active"
                           >
                             Alpha
@@ -234,7 +234,7 @@ export const LayersPanel: React.FC = () => {
                         )}
                         {blendLabel && (
                           <span
-                            className="shrink-0 text-[10px] font-mono px-1.5 py-0.5 rounded-[2px] bg-[#8B5CF6]/18 text-[#C4B5FD] border border-[#8B5CF6]/35"
+                            className="shrink-0 text-[10px] font-mono px-1.5 py-0.5 rounded-[2px] bg-[var(--accent)]/18 text-[var(--accent-soft)] border border-[var(--accent)]/35"
                             title={`Blend mode: ${blendMode}`}
                           >
                             {blendLabel}
@@ -242,7 +242,7 @@ export const LayersPanel: React.FC = () => {
                         )}
                       </div>
                       {parentLayer && (
-                        <div className="text-[11px] text-[#FBBF24] truncate flex items-center gap-1 mt-0.5">
+                        <div className="text-[11px] text-[var(--amber)] truncate flex items-center gap-1 mt-0.5">
                           <Link2 className="w-3 h-3 shrink-0" />
                           <span className="truncate">{parentLayer.name}</span>
                         </div>
@@ -256,7 +256,7 @@ export const LayersPanel: React.FC = () => {
                       type="button"
                       onClick={() => enterGroupComposition(layer.compositionId!)}
                       aria-label={`Enter group ${layer.name}`}
-                      className="min-h-[30px] px-2 rounded-[2px] bg-[#8B5CF6]/20 hover:bg-[#8B5CF6] border border-[#8B5CF6]/50 text-[11px] font-medium text-[#F8FAFC] transition-colors whitespace-nowrap shrink-0"
+                      className="min-h-[30px] px-2 rounded-[2px] bg-[var(--accent)]/20 hover:bg-[var(--accent)] border border-[var(--accent)]/50 text-[11px] font-medium text-[var(--on-accent)] transition-colors whitespace-nowrap shrink-0"
                     >
                       Enter
                     </button>
@@ -274,8 +274,8 @@ export const LayersPanel: React.FC = () => {
                     title={layer.visible ? 'Hide layer' : 'Show layer'}
                     className={`min-h-[36px] min-w-[30px] flex items-center justify-center rounded-[2px] transition-colors shrink-0 ${
                       layer.visible
-                        ? 'text-[#F8FAFC] hover:bg-[#0D121D]'
-                        : 'text-[#94A3B8]/40 hover:text-[#94A3B8]'
+                        ? 'text-[var(--text-main)] hover:bg-[var(--bg-panel)]'
+                        : 'text-[var(--text-muted)]/40 hover:text-[var(--text-muted)]'
                     }`}
                   >
                     {layer.visible ? (
@@ -296,8 +296,8 @@ export const LayersPanel: React.FC = () => {
                     title={layer.locked ? 'Unlock layer' : 'Lock layer'}
                     className={`min-h-[36px] min-w-[30px] flex items-center justify-center rounded-[2px] transition-colors shrink-0 ${
                       layer.locked
-                        ? 'text-[#FBBF24] bg-[#FBBF24]/15 border border-[#FBBF24]/30'
-                        : 'text-[#94A3B8] hover:text-[#F8FAFC] hover:bg-[#0D121D]'
+                        ? 'text-[var(--amber)] bg-[var(--amber)]/15 border border-[var(--amber)]/30'
+                        : 'text-[var(--text-muted)] hover:text-[var(--text-main)] hover:bg-[var(--bg-panel)]'
                     }`}
                   >
                     {layer.locked ? (
@@ -312,16 +312,16 @@ export const LayersPanel: React.FC = () => {
                 {layer.type === 'group' && layer.expanded && nestedComp && (
                   <div className="pl-9 pr-3 pb-2 space-y-1">
                     {nestedComp.layers.length === 0 ? (
-                      <div className="text-xs text-[#94A3B8] py-1">Empty group</div>
+                      <div className="text-xs text-[var(--text-muted)] py-1">Empty group</div>
                     ) : (
                       [...nestedComp.layers].reverse().map((child) => (
                         <div
                           key={child.id}
-                          className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-[2px] bg-[#0D121D] border border-[#222C40] text-xs text-[#94A3B8]"
+                          className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-[2px] bg-[var(--bg-panel)] border border-[var(--border)] text-xs text-[var(--text-muted)]"
                         >
                           <div className="flex items-center gap-2 min-w-0">
                             <LayerTypeIcon type={child.type} />
-                            <span className="truncate text-[#F8FAFC]/80">
+                            <span className="truncate text-[var(--text-main)]/80">
                               {child.name}
                             </span>
                           </div>
@@ -336,14 +336,14 @@ export const LayersPanel: React.FC = () => {
 
                 {/* Selected Layer Controls Drawer: Parent-Child Rigging, Opacity, Alpha Lock, Order, Duplicate/Delete */}
                 {isSelected && (
-                  <div className="px-3.5 pb-3 pt-2 border-t border-[#222C40] bg-[#0D121D] space-y-2.5">
+                  <div className="px-3.5 pb-3 pt-2 border-t border-[var(--border)] bg-[var(--bg-panel)] space-y-2.5">
                     {/* Parent-Child Rigging Selector */}
                     <div className="flex items-center gap-2">
                       <label
                         htmlFor={`parent-select-${layer.id}`}
-                        className="text-xs text-[#94A3B8] flex items-center gap-1.5 shrink-0"
+                        className="text-xs text-[var(--text-muted)] flex items-center gap-1.5 shrink-0"
                       >
-                        <Link2 className="w-3.5 h-3.5 text-[#FBBF24]" />
+                        <Link2 className="w-3.5 h-3.5 text-[var(--amber)]" />
                         Parent Rig
                       </label>
                       <select
@@ -352,7 +352,7 @@ export const LayersPanel: React.FC = () => {
                         onChange={(e) =>
                           setLayerParent(layer.id, e.target.value || null)
                         }
-                        className="flex-1 min-w-0 h-9 px-2.5 rounded-[2px] bg-[#070A10] border border-[#222C40] text-xs text-[#F8FAFC] focus:outline-none focus:border-[#8B5CF6]"
+                        className="flex-1 min-w-0 h-9 px-2.5 rounded-[2px] bg-[var(--bg-app)] border border-[var(--border)] text-xs text-[var(--text-main)] focus:outline-none focus:border-[var(--accent)]"
                       >
                         <option value="">None (Root)</option>
                         {comp.layers
@@ -373,7 +373,7 @@ export const LayersPanel: React.FC = () => {
                     <div className="flex items-center gap-2">
                       <label
                         htmlFor={`blend-select-${layer.id}`}
-                        className="text-xs text-[#94A3B8] w-16 shrink-0"
+                        className="text-xs text-[var(--text-muted)] w-16 shrink-0"
                       >
                         Blend
                       </label>
@@ -389,7 +389,7 @@ export const LayersPanel: React.FC = () => {
                             'Change Blend Mode'
                           )
                         }
-                        className="flex-1 min-w-0 h-9 px-2.5 rounded-[2px] bg-[#070A10] border border-[#222C40] text-xs text-[#F8FAFC] focus:outline-none focus:border-[#8B5CF6]"
+                        className="flex-1 min-w-0 h-9 px-2.5 rounded-[2px] bg-[var(--bg-app)] border border-[var(--border)] text-xs text-[var(--text-main)] focus:outline-none focus:border-[var(--accent)]"
                       >
                         {BLEND_MODE_OPTIONS.map((opt) => (
                           <option key={opt.value} value={opt.value}>
@@ -403,7 +403,7 @@ export const LayersPanel: React.FC = () => {
                     <div className="flex items-center gap-2.5">
                       <label
                         htmlFor={`opacity-slider-${layer.id}`}
-                        className="text-xs text-[#94A3B8] w-14 shrink-0"
+                        className="text-xs text-[var(--text-muted)] w-14 shrink-0"
                       >
                         Opacity
                       </label>
@@ -421,7 +421,7 @@ export const LayersPanel: React.FC = () => {
                         }
                         className="qamar-slider flex-1"
                       />
-                      <span className="font-mono text-[11px] text-[#F8FAFC] px-1.5 py-0.5 rounded-[2px] bg-[#070A10] border border-[#222C40] w-11 text-center">
+                      <span className="font-mono text-[11px] text-[var(--text-main)] px-1.5 py-0.5 rounded-[2px] bg-[var(--bg-app)] border border-[var(--border)] w-11 text-center">
                         {opacityPct}%
                       </span>
                     </div>
@@ -448,8 +448,8 @@ export const LayersPanel: React.FC = () => {
                         }
                         className={`flex-1 min-h-[34px] px-2.5 rounded-[2px] border text-xs font-medium inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap disabled:opacity-35 ${
                           layer.clipToBelow
-                            ? 'bg-[#34D399]/20 border-[#34D399] text-[#34D399]'
-                            : 'bg-[#141C2B] border-[#222C40] text-[#94A3B8] hover:text-[#F8FAFC]'
+                            ? 'bg-[var(--mint)]/20 border-[var(--mint)] text-[var(--mint)]'
+                            : 'bg-[var(--bg-elevated)] border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--text-main)]'
                         }`}
                       >
                         <CornerDownRight className="w-3.5 h-3.5 shrink-0" />
@@ -471,8 +471,8 @@ export const LayersPanel: React.FC = () => {
                           aria-label={`Toggle alpha lock for ${layer.name}`}
                           className={`flex-1 min-h-[34px] px-2.5 rounded-[2px] border text-xs font-medium transition-colors whitespace-nowrap ${
                             layer.alphaLock
-                              ? 'bg-[#34D399]/20 border-[#34D399] text-[#34D399]'
-                              : 'bg-[#141C2B] border-[#222C40] text-[#94A3B8] hover:text-[#F8FAFC]'
+                              ? 'bg-[var(--mint)]/20 border-[var(--mint)] text-[var(--mint)]'
+                              : 'bg-[var(--bg-elevated)] border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--text-main)]'
                           }`}
                         >
                           Alpha Lock
@@ -489,7 +489,7 @@ export const LayersPanel: React.FC = () => {
                           onClick={() => moveLayerOrder(layer.id, 'up')}
                           aria-label={`Move ${layer.name} up`}
                           title="Bring forward"
-                          className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-[2px] bg-[#141C2B] border border-[#222C40] text-[#F8FAFC] disabled:opacity-35 hover:border-[#8B5CF6]"
+                          className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-[2px] bg-[var(--bg-elevated)] border border-[var(--border)] text-[var(--text-main)] disabled:opacity-35 hover:border-[var(--accent)]"
                         >
                           <ArrowUp className="w-3.5 h-3.5" />
                         </button>
@@ -499,7 +499,7 @@ export const LayersPanel: React.FC = () => {
                           onClick={() => moveLayerOrder(layer.id, 'down')}
                           aria-label={`Move ${layer.name} down`}
                           title="Send backward"
-                          className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-[2px] bg-[#141C2B] border border-[#222C40] text-[#F8FAFC] disabled:opacity-35 hover:border-[#8B5CF6]"
+                          className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-[2px] bg-[var(--bg-elevated)] border border-[var(--border)] text-[var(--text-main)] disabled:opacity-35 hover:border-[var(--accent)]"
                         >
                           <ArrowDown className="w-3.5 h-3.5" />
                         </button>
@@ -511,7 +511,7 @@ export const LayersPanel: React.FC = () => {
                           onClick={() => duplicateLayer(layer.id)}
                           aria-label={`Duplicate ${layer.name}`}
                           title="Duplicate layer"
-                          className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-[2px] bg-[#141C2B] border border-[#222C40] text-[#94A3B8] hover:text-[#F8FAFC] hover:border-[#8B5CF6]"
+                          className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-[2px] bg-[var(--bg-elevated)] border border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--text-main)] hover:border-[var(--accent)]"
                         >
                           <Copy className="w-3.5 h-3.5" />
                         </button>
@@ -520,7 +520,7 @@ export const LayersPanel: React.FC = () => {
                           onClick={() => deleteLayer(layer.id)}
                           aria-label={`Delete ${layer.name}`}
                           title="Delete layer"
-                          className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-[2px] bg-[#141C2B] border border-[#222C40] text-[#94A3B8] hover:text-[#FB7185] hover:border-[#FB7185]/60"
+                          className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-[2px] bg-[var(--bg-elevated)] border border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--rose)] hover:border-[var(--rose)]/60"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>

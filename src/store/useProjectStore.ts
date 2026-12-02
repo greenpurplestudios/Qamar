@@ -9,6 +9,7 @@ import type {
   Layer,
   LayerKeyframes,
   LayerTransform,
+  LoopMode,
   MotionModifier,
   MotionModifierType,
   NewProjectConfig,
@@ -190,6 +191,9 @@ interface ProjectStoreState {
     property: AnimatableProperty,
     frame: number
   ) => void;
+  keyframeAllAtFrame: (layerId: string, frame: number) => void;
+  setPropertyLoopMode: (layerId: string, property: AnimatableProperty, mode: LoopMode) => void;
+  liftLassoSelection: (layerId: string, polygon: Array<{ x: number; y: number }>) => void;
   deleteKeyframe: (
     layerId: string,
     property: AnimatableProperty,
@@ -1113,6 +1117,7 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => {
             for (const prop of props) {
               const val = patch[prop];
               if (val === undefined) continue;
+              // skew values are stored as optional fields but animate like any other number
               const hasTrack = Boolean(l.keyframes?.[prop] && l.keyframes[prop]!.length > 0);
               if (autoKeyframe || hasTrack) {
                 nextKeyframes = {
@@ -1142,7 +1147,7 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => {
               newAnchorY
             );
             let nextKeyframes = l.keyframes;
-            const syncProps: Array<keyof LayerTransform> = ['x', 'y', 'anchorX', 'anchorY'];
+            const syncProps: Array<'x' | 'y' | 'anchorX' | 'anchorY'> = ['x', 'y', 'anchorX', 'anchorY'];
             for (const p of syncProps) {
               if (autoKeyframe || (l.keyframes?.[p] && l.keyframes[p]!.length > 0)) {
                 nextKeyframes = {
@@ -1259,9 +1264,116 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => {
         get().deleteKeyframe(layerId, property, existing.id);
       } else {
         const evalLayer = evaluateLayerAtFrame(layer, f, proj.fps);
-        const val = property === 'opacity' ? evalLayer.opacity : evalLayer.transform[property];
+        const val = property === 'opacity' ? evalLayer.opacity : evalLayer.transform[property] ?? 0;
         get().setKeyframe(layerId, property, f, val, DEFAULT_EASING_CURVE, true);
       }
+    },
+
+    keyframeAllAtFrame: (layerId, frame) => {
+      const proj = get().activeProject;
+      const comp = get().getActiveComposition();
+      if (!proj || !comp) return;
+      const layer = comp.layers.find((l) => l.id === layerId);
+      if (!layer) return;
+      const f = Math.max(0, Math.round(frame));
+      const props: AnimatableProperty[] = ['x', 'y', 'scaleX', 'scaleY', 'rotation', 'opacity'];
+      if (layer.transform.skewX !== undefined || layer.keyframes?.skewX?.length) props.push('skewX');
+      if (layer.transform.skewY !== undefined || layer.keyframes?.skewY?.length) props.push('skewY');
+      const allKeyed = props.every((p) => layer.keyframes?.[p]?.some((k) => k.frame === f));
+      const evaluated = evaluateLayerAtFrame(layer, f, proj.fps);
+
+      mutateActiveComposition(
+        (c) => ({
+          ...c,
+          layers: c.layers.map((l) => {
+            if (l.id !== layerId) return l;
+            const next: LayerKeyframes = { ...(l.keyframes ?? {}) };
+            for (const p of props) {
+              if (allKeyed) {
+                const remaining = (next[p] ?? []).filter((k) => k.frame !== f);
+                if (remaining.length > 0) next[p] = remaining;
+                else delete next[p];
+              } else if (!next[p]?.some((k) => k.frame === f)) {
+                const val = p === 'opacity' ? evaluated.opacity : evaluated.transform[p] ?? 0;
+                next[p] = upsertKeyframeInTrack(next[p], f, val);
+              }
+            }
+            return { ...l, keyframes: Object.keys(next).length > 0 ? next : undefined };
+          }),
+        }),
+        { recordHistory: true, label: allKeyed ? 'Remove Keyframes' : 'Add Keyframes' }
+      );
+    },
+
+    setPropertyLoopMode: (layerId, property, mode) => {
+      mutateActiveComposition(
+        (c) => ({
+          ...c,
+          layers: c.layers.map((l) => {
+            if (l.id !== layerId) return l;
+            const next = { ...(l.loopModes ?? {}) };
+            if (mode === 'none') delete next[property];
+            else next[property] = mode;
+            return { ...l, loopModes: Object.keys(next).length > 0 ? next : undefined };
+          }),
+        }),
+        { recordHistory: true, label: 'Set Loop Mode' }
+      );
+    },
+
+    liftLassoSelection: (layerId, polygon) => {
+      const s = get();
+      const proj = s.activeProject;
+      const comp = s.getActiveComposition();
+      if (!proj || !comp || polygon.length < 3) return;
+      const index = comp.layers.findIndex((l) => l.id === layerId);
+      const layer = comp.layers[index];
+      if (!layer || !layer.assetId || !proj.assets[layer.assetId]) return;
+
+      const result = rasterCache.extractPolygon(layer.assetId, polygon);
+      if (!result) {
+        set({ notice: 'Nothing to lift inside that lasso.' });
+        return;
+      }
+
+      const snap = makeSnapshot('Lasso Selection');
+      const newAssetId = makeId('asset');
+      const newLayerId = makeId('layer');
+      const sourceAsset = proj.assets[layer.assetId];
+      const lifted: Layer = {
+        ...structuredClone(layer),
+        id: newLayerId,
+        name: `${layer.name} · Selection`,
+        type: 'paint',
+        assetId: newAssetId,
+        clipToBelow: false,
+      };
+      const layers = [...comp.layers];
+      layers.splice(index + 1, 0, lifted);
+
+      set({
+        activeProject: {
+          ...proj,
+          updatedAt: Date.now(),
+          assets: {
+            ...proj.assets,
+            [layer.assetId]: { ...sourceAsset, dataUrl: result.remainingDataUrl },
+            [newAssetId]: {
+              id: newAssetId,
+              name: lifted.name,
+              width: sourceAsset.width,
+              height: sourceAsset.height,
+              dataUrl: result.liftedDataUrl,
+            },
+          },
+          compositions: { ...proj.compositions, [comp.id]: { ...comp, layers } },
+        },
+        selectedLayerId: newLayerId,
+        undoStack: snap ? [...s.undoStack.slice(-(MAX_HISTORY - 1)), snap] : s.undoStack,
+        redoStack: [],
+        notice: 'Selection lifted to a new layer — drag to transform.',
+      });
+      scheduleAutoSave();
     },
 
     deleteKeyframe: (layerId, property, keyframeId) => {

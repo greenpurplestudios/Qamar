@@ -46,7 +46,7 @@ export default function App() {
   }
 
   return (
-    <div className="h-full w-full bg-[#070A10] text-[#F8FAFC] rounded-[2px] border-0 overflow-hidden">
+    <div className="h-full w-full bg-[var(--bg-app)] text-[var(--text-main)] rounded-[2px] border-0 overflow-hidden">
       {activeProject ? <StudioWorkspace /> : <ProjectHub />}
     </div>
   );

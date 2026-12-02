@@ -65,13 +65,13 @@ export const DiagnosticScreen: React.FC<DiagnosticScreenProps> = ({
       data-testid="qamar-diagnostic-card"
       className={`${
         compact ? 'w-full h-full p-4' : 'min-h-screen w-full p-5 sm:p-8'
-      } flex items-center justify-center bg-[#070A10] text-[#F8FAFC] overflow-y-auto`}
+      } flex items-center justify-center bg-[var(--bg-app)] text-[var(--text-main)] overflow-y-auto`}
     >
-      <div className="w-full max-w-lg rounded-[2px] bg-[#0D121D] border border-[#222C40] shadow-2xl overflow-hidden">
+      <div className="w-full max-w-lg rounded-[2px] bg-[var(--bg-panel)] border border-[var(--border)] shadow-2xl overflow-hidden">
         {/* Header */}
-        <div className="px-5 py-4 bg-[#141C2B] border-b border-[#222C40] flex items-center justify-between gap-3">
+        <div className="px-5 py-4 bg-[var(--bg-elevated)] border-b border-[var(--border)] flex items-center justify-between gap-3">
           <QamarLogo size="sm" showSubtitlePill={false} />
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[2px] bg-[#FBBF24]/15 border border-[#FBBF24]/40 text-[11px] font-semibold text-[#FBBF24]">
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[2px] bg-[var(--amber)]/15 border border-[var(--amber)]/40 text-[11px] font-semibold text-[var(--amber)]">
             <AlertTriangle className="w-3.5 h-3.5" />
             Runtime Diagnostic
           </span>
@@ -80,28 +80,28 @@ export const DiagnosticScreen: React.FC<DiagnosticScreenProps> = ({
         {/* Body */}
         <div className="p-5 space-y-4">
           <div>
-            <h1 className="font-display text-base sm:text-lg font-bold text-[#F8FAFC]">
+            <h1 className="font-display text-base sm:text-lg font-bold text-[var(--text-main)]">
               {title}
             </h1>
-            <p className="mt-1 text-xs sm:text-sm text-[#94A3B8] leading-relaxed">
+            <p className="mt-1 text-xs sm:text-sm text-[var(--text-muted)] leading-relaxed">
               {subtitle}
             </p>
           </div>
 
-          <div className="rounded-[2px] bg-[#070A10] border border-[#222C40] p-3.5 space-y-2">
+          <div className="rounded-[2px] bg-[var(--bg-app)] border border-[var(--border)] p-3.5 space-y-2">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-[#94A3B8]">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
                 Error Details
               </span>
-              <span className="font-mono text-[10px] text-[#94A3B8]">
+              <span className="font-mono text-[10px] text-[var(--text-muted)]">
                 base: {import.meta.env.BASE_URL}
               </span>
             </div>
-            <p className="font-mono text-xs text-[#FBBF24] break-words">
+            <p className="font-mono text-xs text-[var(--amber)] break-words">
               {message}
             </p>
             {stack && (
-              <pre className="mt-2 max-h-40 overflow-auto rounded-[2px] bg-[#0D121D] border border-[#222C40] p-2.5 font-mono text-[11px] text-[#94A3B8] whitespace-pre-wrap break-all">
+              <pre className="mt-2 max-h-40 overflow-auto rounded-[2px] bg-[var(--bg-panel)] border border-[var(--border)] p-2.5 font-mono text-[11px] text-[var(--text-muted)] whitespace-pre-wrap break-all">
                 {stack}
               </pre>
             )}
@@ -112,7 +112,7 @@ export const DiagnosticScreen: React.FC<DiagnosticScreenProps> = ({
               <button
                 type="button"
                 onClick={onRetry}
-                className="min-h-[40px] px-4 rounded-[2px] bg-[#8B5CF6] hover:bg-[#7C3AED] border border-[#A78BFA]/40 qamar-active-glow text-xs font-semibold text-[#F8FAFC] inline-flex items-center gap-2 transition-colors"
+                className="min-h-[40px] px-4 rounded-[2px] bg-[var(--accent)] hover:bg-[var(--accent-strong)] border border-[var(--accent-soft)]/40 qamar-active-glow text-xs font-semibold text-[var(--on-accent)] inline-flex items-center gap-2 transition-colors"
               >
                 <RefreshCw className="w-3.5 h-3.5" />
                 {retryLabel}
@@ -121,18 +121,18 @@ export const DiagnosticScreen: React.FC<DiagnosticScreenProps> = ({
             <button
               type="button"
               onClick={() => window.location.reload()}
-              className="min-h-[40px] px-4 rounded-[2px] bg-[#141C2B] hover:bg-[#222C40] border border-[#222C40] text-xs font-semibold text-[#F8FAFC] inline-flex items-center gap-2 transition-colors"
+              className="min-h-[40px] px-4 rounded-[2px] bg-[var(--bg-elevated)] hover:bg-[var(--border)] border border-[var(--border)] text-xs font-semibold text-[var(--text-main)] inline-flex items-center gap-2 transition-colors"
             >
               Reload Studio
             </button>
             <button
               type="button"
               onClick={() => void handleCopy()}
-              className="min-h-[40px] px-3.5 rounded-[2px] bg-[#070A10] hover:bg-[#141C2B] border border-[#222C40] text-xs font-medium text-[#94A3B8] hover:text-[#F8FAFC] inline-flex items-center gap-1.5 transition-colors ml-auto"
+              className="min-h-[40px] px-3.5 rounded-[2px] bg-[var(--bg-app)] hover:bg-[var(--bg-elevated)] border border-[var(--border)] text-xs font-medium text-[var(--text-muted)] hover:text-[var(--text-main)] inline-flex items-center gap-1.5 transition-colors ml-auto"
             >
               {copied ? (
                 <>
-                  <Check className="w-3.5 h-3.5 text-[#34D399]" />
+                  <Check className="w-3.5 h-3.5 text-[var(--mint)]" />
                   Copied
                 </>
               ) : (

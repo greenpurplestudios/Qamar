@@ -31,7 +31,7 @@ import {
   screenToComposition,
   type Point2D,
 } from './transformMath';
-import { evaluateCompositionLayersAtFrame } from './animationEvaluator';
+import { evaluateCompositionLayersAtFrame, isLayerActiveAtFrame } from './animationEvaluator';
 import { DEFAULT_TEXT_STYLE, textCanvasCache } from './textRenderer';
 import { rasterCache } from './rasterCache';
 import { shaderFilterPool } from './shaderFilters';
@@ -77,6 +77,11 @@ type DragMode =
       lastLocal: Point2D;
       hasDrawn: boolean;
       dirty: boolean;
+    }
+  | {
+      kind: 'lasso';
+      layerId: string;
+      points: Point2D[];
     };
 
 export interface StageEngineCallbacks {
@@ -103,6 +108,10 @@ export interface StageEngineCallbacks {
   ensureDrawableLayer: () => Layer | null;
   commitRaster: (assetId: string, dataUrl: string, label: string) => void;
   updateThumbnail: (dataUrl: string) => void;
+  setBrushColor: (hex: string) => void;
+  setTool: (tool: ToolType) => void;
+  liftLasso: (layerId: string, polygonLocal: Point2D[]) => void;
+  notify: (msg: string) => void;
 }
 
 const HANDLE_HIT_RADIUS = 24;
@@ -570,6 +579,7 @@ export class PixiStageEngine {
     for (let i = 0; i < layers.length; i++) {
       const layer = layers[i];
       if (!layer.visible) continue;
+      if (!isLayerActiveAtFrame(layer, frame)) continue;
 
       let clippingBase: Layer | null = null;
       if (layer.clipToBelow) {
@@ -731,6 +741,15 @@ export class PixiStageEngine {
 
     if (this.cb.getFocusMode()) return;
 
+    if (this.dragMode.kind === 'lasso' && this.dragMode.points.length > 1) {
+      const pts = this.dragMode.points;
+      const flat: number[] = [];
+      for (const p of pts) flat.push(p.x, p.y);
+      g.poly(flat, true)
+        .fill({ color: 0x8b5cf6, alpha: 0.12 })
+        .stroke({ color: 0xfbbf24, width: 1.5, alpha: 0.95 });
+    }
+
     const selectedId = this.cb.getSelectedLayerId();
     const tool = this.cb.getTool();
     if (!selectedId) return;
@@ -767,7 +786,12 @@ export class PixiStageEngine {
       }
     }
 
-    const isDrawingTool = tool === 'brush' || tool === 'eraser';
+    const isDrawingTool =
+      tool === 'brush' ||
+      tool === 'eraser' ||
+      tool === 'lasso' ||
+      tool === 'fill' ||
+      tool === 'eyedropper';
     g.poly([tl.x, tl.y, tr.x, tr.y, br.x, br.y, bl.x, bl.y], true).stroke({
       color: layer.locked ? 0x94a3b8 : 0x8b5cf6,
       width: isDrawingTool ? 1 : 2,
@@ -961,7 +985,31 @@ export class PixiStageEngine {
         this.scheduleRender();
       }
     }
+    const wasLasso = this.dragMode.kind === 'lasso';
     this.dragMode = { kind: 'none' };
+    if (wasLasso) this.syncViewportAndGizmo();
+  }
+
+  /** Reads the rendered colour under a canvas-space point (Eyedropper). */
+  private samplePixelHex(pt: Point2D): string | null {
+    if (!this.app) return null;
+    try {
+      this.app.render();
+      const src = this.app.canvas;
+      const scaleX = src.width / Math.max(1, this.host.clientWidth);
+      const scaleY = src.height / Math.max(1, this.host.clientHeight);
+      const probe = document.createElement('canvas');
+      probe.width = 1;
+      probe.height = 1;
+      const ctx = probe.getContext('2d', { willReadFrequently: true });
+      if (!ctx) return null;
+      ctx.drawImage(src, Math.floor(pt.x * scaleX), Math.floor(pt.y * scaleY), 1, 1, 0, 0, 1, 1);
+      const [r, g, b, a] = ctx.getImageData(0, 0, 1, 1).data;
+      if (a === 0) return null;
+      return `#${[r, g, b].map((v) => v.toString(16).padStart(2, '0')).join('')}`;
+    } catch {
+      return null;
+    }
   }
 
   private onPointerDown = (e: PointerEvent): void => {
@@ -1010,6 +1058,56 @@ export class PixiStageEngine {
         startScreen: pt,
         startViewport: { ...vp },
       };
+      return;
+    }
+
+    if (tool === 'eyedropper') {
+      const hex = this.samplePixelHex(pt);
+      if (hex) {
+        this.cb.setBrushColor(hex);
+        this.cb.notify(`Picked ${hex.toUpperCase()}`);
+      }
+      return;
+    }
+
+    if (tool === 'fill') {
+      const drawable = this.cb.ensureDrawableLayer();
+      if (!drawable || !drawable.assetId || drawable.locked) return;
+      const latestComp = this.cb.getActiveComposition();
+      if (!latestComp) return;
+      const latestEval = this.getEvaluatedCompLayers(latestComp, project, frame);
+      const compPt = screenToComposition(pt, vp, latestComp.width, latestComp.height);
+      const localPt = compositionToLayerLocal(compPt, drawable.id, latestEval);
+      const brush = this.cb.getBrush();
+      const ok = rasterCache.floodFill(
+        drawable.assetId,
+        localPt.x,
+        localPt.y,
+        brush.color,
+        brush.opacity,
+        drawable.alphaLock
+      );
+      if (ok) {
+        this.assetTextures.get(drawable.assetId)?.source.update();
+        this.scheduleRender();
+        this.cb.pushHistory('Bucket Fill');
+        const dataUrl = rasterCache.commitToDataUrl(drawable.assetId);
+        if (dataUrl) this.cb.commitRaster(drawable.assetId, dataUrl, 'Bucket Fill');
+      }
+      return;
+    }
+
+    if (tool === 'lasso') {
+      const selected = evaluatedLayers.find((l) => l.id === this.cb.getSelectedLayerId());
+      if (!selected || !selected.assetId || (selected.type !== 'paint' && selected.type !== 'image')) {
+        this.cb.notify('Lasso: select a Paint or Image layer first.');
+        return;
+      }
+      if (selected.locked) {
+        this.cb.notify('Selected layer is locked.');
+        return;
+      }
+      this.dragMode = { kind: 'lasso', layerId: selected.id, points: [pt] };
       return;
     }
 
@@ -1115,6 +1213,7 @@ export class PixiStageEngine {
     let hitLayer: Layer | null = null;
     for (let i = evaluatedLayers.length - 1; i >= 0; i--) {
       const candidate = evaluatedLayers[i];
+      if (!isLayerActiveAtFrame(candidate, frame)) continue;
       if (hitTestLayer(compPt, candidate, evaluatedLayers)) {
         hitLayer = candidate;
         break;
@@ -1215,6 +1314,16 @@ export class PixiStageEngine {
         x: mode.startViewport.x + (pt.x - mode.startScreen.x),
         y: mode.startViewport.y + (pt.y - mode.startScreen.y),
       });
+      return;
+    }
+
+    if (mode.kind === 'lasso') {
+      const last = mode.points[mode.points.length - 1];
+      if (Math.hypot(pt.x - last.x, pt.y - last.y) >= 3) {
+        mode.points.push(pt);
+        this.drawTransformGizmo(comp, evaluatedLayers, vp);
+        this.scheduleRender();
+      }
       return;
     }
 
@@ -1375,6 +1484,27 @@ export class PixiStageEngine {
   };
 
   private finishCurrentDrag(): void {
+    if (this.dragMode.kind === 'lasso') {
+      const mode = this.dragMode;
+      this.dragMode = { kind: 'none' };
+      const project = this.cb.getProject();
+      const comp = this.cb.getActiveComposition();
+      if (project && comp && mode.points.length >= 3) {
+        const vp = this.cb.getViewport();
+        const evalLayers = this.getEvaluatedCompLayers(comp, project, this.cb.getCurrentFrame());
+        const local = mode.points.map((p) =>
+          compositionToLayerLocal(
+            screenToComposition(p, vp, comp.width, comp.height),
+            mode.layerId,
+            evalLayers
+          )
+        );
+        this.cb.liftLasso(mode.layerId, local);
+        this.cb.setTool('select');
+      }
+      this.syncViewportAndGizmo();
+      return;
+    }
     if (this.dragMode.kind === 'paint' && this.dragMode.dirty) {
       const label = this.dragMode.mode === 'brush' ? 'Brush Stroke' : 'Eraser Stroke';
       this.cb.pushHistory(label);

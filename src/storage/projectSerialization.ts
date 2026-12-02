@@ -9,6 +9,7 @@ import type {
   Keyframe,
   Layer,
   LayerKeyframes,
+  LoopMode,
   MotionModifier,
   Project,
   RasterAsset,
@@ -461,6 +462,8 @@ function validateLayer(rawLayer: unknown, index: number): Layer {
       rotation: Number.isFinite(Number(t.rotation)) ? Number(t.rotation) : 0,
       anchorX: Number.isFinite(Number(t.anchorX)) ? Number(t.anchorX) : width / 2,
       anchorY: Number.isFinite(Number(t.anchorY)) ? Number(t.anchorY) : height / 2,
+      ...(Number.isFinite(Number(t.skewX)) && t.skewX !== undefined ? { skewX: Number(t.skewX) } : {}),
+      ...(Number.isFinite(Number(t.skewY)) && t.skewY !== undefined ? { skewY: Number(t.skewY) } : {}),
     },
     assetId: typeof l.assetId === 'string' ? l.assetId : undefined,
     shapeKind: typeof l.shapeKind === 'string' ? (l.shapeKind as Layer['shapeKind']) : undefined,
@@ -477,7 +480,33 @@ function validateLayer(rawLayer: unknown, index: number): Layer {
     keyframes: validateKeyframes(l.keyframes),
     modifiers: validateModifiers(l.modifiers),
     effects: validateShaderEffects(l.effects),
+    loopModes: validateLoopModes(l.loopModes),
+    inFrame: validateFrameNumber(l.inFrame),
+    outFrame: validateFrameNumber(l.outFrame),
   };
+}
+
+const VALID_LOOP_MODES = new Set<LoopMode>(['none', 'loop', 'pingpong', 'oscillate']);
+
+function validateLoopModes(raw: unknown): Layer['loopModes'] {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const record = raw as Record<string, unknown>;
+  const result: NonNullable<Layer['loopModes']> = {};
+  let hasAny = false;
+  for (const prop of ANIMATABLE_PROPERTIES) {
+    const mode = record[prop];
+    if (typeof mode === 'string' && VALID_LOOP_MODES.has(mode as LoopMode) && mode !== 'none') {
+      result[prop] = mode as LoopMode;
+      hasAny = true;
+    }
+  }
+  return hasAny ? result : undefined;
+}
+
+function validateFrameNumber(raw: unknown): number | undefined {
+  const n = Number(raw);
+  if (raw === undefined || raw === null || !Number.isFinite(n)) return undefined;
+  return Math.max(0, Math.round(n));
 }
 
 function clamp01(n: number): number {

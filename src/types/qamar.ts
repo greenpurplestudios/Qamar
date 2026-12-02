@@ -4,7 +4,15 @@ export type LayerType = 'image' | 'paint' | 'shape' | 'group' | 'text';
 
 export type ShapeKind = 'rectangle' | 'roundedRect' | 'ellipse' | 'crescent' | 'star';
 
-export type ToolType = 'select' | 'anchor' | 'brush' | 'eraser' | 'hand';
+export type ToolType =
+  | 'select'
+  | 'anchor'
+  | 'brush'
+  | 'eraser'
+  | 'lasso'
+  | 'eyedropper'
+  | 'fill'
+  | 'hand';
 
 export type BlendModeType =
   | 'normal'
@@ -20,9 +28,14 @@ export type AnimatableProperty =
   | 'scaleX'
   | 'scaleY'
   | 'rotation'
+  | 'skewX'
+  | 'skewY'
   | 'opacity'
   | 'anchorX'
   | 'anchorY';
+
+/** Behaviour of a property track after its last keyframe */
+export type LoopMode = 'none' | 'loop' | 'pingpong' | 'oscillate';
 
 export type EasingKind =
   | 'linear'
@@ -147,6 +160,10 @@ export interface LayerTransform {
   scaleX: number;
   scaleY: number;
   rotation: number; // degrees
+  /** Horizontal skew in degrees (optional for backwards compatibility) */
+  skewX?: number;
+  /** Vertical skew in degrees (optional for backwards compatibility) */
+  skewY?: number;
   anchorX: number; // local pixels from layer top-left
   anchorY: number; // local pixels from layer top-left
 }
@@ -189,6 +206,12 @@ export interface Layer {
   modifiers?: MotionModifier[];
   /** Phase 3 animatable WebGL/GLSL shader effects */
   effects?: ShaderEffect[];
+  /** Per-property loop behaviour after the last keyframe */
+  loopModes?: Partial<Record<AnimatableProperty, LoopMode>>;
+  /** First visible frame (inclusive). Defaults to 0. */
+  inFrame?: number;
+  /** Last visible frame (inclusive). Defaults to the project's last frame. */
+  outFrame?: number;
 }
 
 export interface Composition {

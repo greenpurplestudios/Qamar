@@ -14,13 +14,15 @@ export const QAMAR_SWATCHES = [
   '#070A10',
 ];
 
-export type InspectorTabType = 'transform' | 'effects' | 'style';
+export type InspectorTabType = 'transform' | 'blend' | 'effects' | 'draw';
 
 interface ToolStoreState {
   activeTool: ToolType;
   brush: BrushSettings;
   lockUniformScale: boolean;
   toolRailSide: 'left' | 'right';
+  toolRailCollapsed: boolean;
+  toggleToolRailCollapsed: () => void;
   inspectorTab: InspectorTabType;
   showCanvasNudgePad: boolean;
   setActiveTool: (tool: ToolType) => void;
@@ -44,9 +46,20 @@ export const useToolStore = create<ToolStoreState>((set) => ({
   },
   lockUniformScale: true,
   toolRailSide: 'left',
+  toolRailCollapsed: false,
+  toggleToolRailCollapsed: () => set((s) => ({ toolRailCollapsed: !s.toolRailCollapsed })),
   inspectorTab: 'transform',
   showCanvasNudgePad: false,
-  setActiveTool: (activeTool) => set({ activeTool }),
+  setActiveTool: (activeTool) =>
+    set(
+      activeTool === 'brush' ||
+        activeTool === 'eraser' ||
+        activeTool === 'lasso' ||
+        activeTool === 'eyedropper' ||
+        activeTool === 'fill'
+        ? { activeTool, inspectorTab: 'draw' }
+        : { activeTool }
+    ),
   setBrushColor: (color) =>
     set((state) => ({ brush: { ...state.brush, color } })),
   setBrushSize: (size) =>
