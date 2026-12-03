@@ -1,6 +1,6 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
 import { applyProjectOrder, migrateStoredProject } from './projectSerialization';
-import type { NewProjectConfig, Project, ProjectSummary } from '../types/qamar';
+import type { NewProjectConfig, OCCharacter, Project, ProjectSummary } from '../types/qamar';
 import { countAllLayers } from './projectSerialization';
 
 interface QamarDBSchema extends DBSchema {
@@ -13,10 +13,14 @@ interface QamarDBSchema extends DBSchema {
     key: string;
     value: { key: string; value: string };
   };
+  oc_library: {
+    key: string;
+    value: OCCharacter;
+  };
 }
 
 const DB_NAME = 'qamar-studio-db';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 
 let dbPromise: Promise<IDBPDatabase<QamarDBSchema>> | null = null;
 
@@ -30,6 +34,10 @@ function getDb(): Promise<IDBPDatabase<QamarDBSchema>> {
         }
         if (!db.objectStoreNames.contains('meta')) {
           db.createObjectStore('meta', { keyPath: 'key' });
+        }
+        // v2: OC Library (reusable Original Character rigs)
+        if (!db.objectStoreNames.contains('oc_library')) {
+          db.createObjectStore('oc_library', { keyPath: 'id' });
         }
       },
     });
@@ -822,4 +830,22 @@ export async function saveProject(project: Project): Promise<void> {
 export async function deleteProject(id: string): Promise<void> {
   const db = await getDb();
   await db.delete('projects', id);
+}
+
+/* ---------------- OC Library ---------------- */
+
+export async function listOCCharacters(): Promise<OCCharacter[]> {
+  const db = await getDb();
+  const all = await db.getAll('oc_library');
+  return all.sort((a, b) => b.updatedAt - a.updatedAt);
+}
+
+export async function saveOCCharacter(character: OCCharacter): Promise<void> {
+  const db = await getDb();
+  await db.put('oc_library', character);
+}
+
+export async function deleteOCCharacter(id: string): Promise<void> {
+  const db = await getDb();
+  await db.delete('oc_library', id);
 }

@@ -1,9 +1,10 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Circle, FolderPlus, ImagePlus, Images, Paintbrush, Plus, Shapes, Sparkles, Type } from 'lucide-react';
+import { BookUser, Circle, FolderPlus, ImagePlus, Images, Paintbrush, Plus, Shapes, Sparkles, Type, UserPlus } from 'lucide-react';
 import type { ShapeKind } from '../types/qamar';
 import { useProjectStore } from '../store/useProjectStore';
 import { useToolStore } from '../store/useToolStore';
+import { useUiStore } from '../store/useUiStore';
 import { t, useLang } from '../i18n';
 
 interface MenuPos {
@@ -24,6 +25,7 @@ export const AddLayerMenu: React.FC<{ className?: string }> = ({ className = '' 
   const addGroupLayer = useProjectStore((s) => s.addGroupLayer);
   const setNotice = useProjectStore((s) => s.setNotice);
   const setActiveTool = useToolStore((s) => s.setActiveTool);
+  const openDialog = useUiStore((s) => s.openDialog);
 
   const [open, setOpen] = useState(false);
   const [pos, setPos] = useState<MenuPos | null>(null);
@@ -189,6 +191,34 @@ export const AddLayerMenu: React.FC<{ className?: string }> = ({ className = '' 
             >
               <FolderPlus className="w-4 h-4 text-[var(--amber)] shrink-0" />
               {t("Group / Null (Rig Bone)")}
+            </button>
+
+            <div className="h-px bg-[var(--border)] my-1" />
+            <div className="qamar-micro px-2 py-1">{t('OC Library')}</div>
+            <button
+              type="button"
+              role="menuitem"
+              className={item}
+              data-testid="menu-oc-insert"
+              onClick={() => {
+                close();
+                openDialog('ocLibrary');
+              }}
+            >
+              <BookUser className="w-4 h-4 text-[var(--amber)] shrink-0" />
+              {t('Insert character from OC Library')}
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              className={item}
+              onClick={() => {
+                close();
+                openDialog('ocSave');
+              }}
+            >
+              <UserPlus className="w-4 h-4 text-[var(--amber)] shrink-0" />
+              {t('Save to OC Library')}
             </button>
 
             <div className="h-px bg-[var(--border)] my-1" />

@@ -15,6 +15,7 @@ import {
   X,
 } from 'lucide-react';
 import { PixiStageEngine } from '../engine/PixiStageEngine';
+import { registerStageEngine } from '../engine/engineRegistry';
 import { useProjectStore } from '../store/useProjectStore';
 import { useToolStore } from '../store/useToolStore';
 import { useTimelineStore } from '../store/useTimelineStore';
@@ -146,6 +147,7 @@ export const PixiViewport: React.FC = () => {
     });
 
     engineRef.current = engine;
+    registerStageEngine(engine);
     let disposed = false;
 
     void engine
@@ -212,6 +214,7 @@ export const PixiViewport: React.FC = () => {
       unsubTimeline();
       unsubViewport();
       unsubTool();
+      registerStageEngine(null);
       engine.destroy();
       engineRef.current = null;
     };

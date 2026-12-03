@@ -15,7 +15,9 @@ import type {
   MotionModifier,
   MotionModifierType,
   NewProjectConfig,
+  OCCharacter,
   Project,
+  ProjectBackground,
   ProjectSummary,
   RasterAsset,
   ShaderEffect,
@@ -59,6 +61,8 @@ import {
 import { snapFrameToBeat, splitAudioClipAt } from '../engine/audioEngine';
 import { useTimelineStore } from './useTimelineStore';
 import { t } from '../i18n';
+import { legacyBackgroundFields, resolveBackground } from '../engine/background';
+import { instantiateRig } from '../engine/ocRig';
 
 const MAX_HISTORY = 50;
 let autoSaveTimer: ReturnType<typeof setTimeout> | null = null;
@@ -294,6 +298,11 @@ interface ProjectStoreState {
   // Raster updates
   commitRasterAsset: (assetId: string, dataUrl: string, label?: string) => void;
   updateProjectThumbnail: (thumbnailDataUrl: string) => void;
+  /** Change the scene background at any time (persisted, live on stage, used by exports) */
+  setProjectBackground: (patch: Partial<ProjectBackground>) => void;
+  setBackgroundImage: (file: File) => Promise<void>;
+  /** Deep-clones an OC Library character (fresh ids) into the active composition */
+  insertOCCharacter: (character: OCCharacter) => void;
   clearNotice: () => void;
   setNotice: (msg: string) => void;
 }
@@ -2260,6 +2269,80 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => {
         activeProject: {
           ...proj,
           thumbnailDataUrl,
+        },
+      });
+      scheduleAutoSave();
+    },
+
+    insertOCCharacter: (character) => {
+      const s = get();
+      const proj = s.activeProject;
+      const comp = s.getActiveComposition();
+      if (!proj || !comp) return;
+      const rig = instantiateRig(character, comp.width, comp.height);
+      const snap = makeSnapshot('Insert Character');
+      set({
+        activeProject: {
+          ...proj,
+          updatedAt: Date.now(),
+          assets: { ...proj.assets, ...rig.assets },
+          compositions: {
+            ...proj.compositions,
+            ...rig.compositions,
+            [comp.id]: { ...comp, layers: [...comp.layers, ...rig.layers] },
+          },
+        },
+        selectedLayerId: rig.rootIds[rig.rootIds.length - 1] ?? null,
+        undoStack: snap ? [...s.undoStack.slice(-(MAX_HISTORY - 1)), snap] : s.undoStack,
+        redoStack: [],
+        notice: t('Inserted "{name}" — edit freely; the library master stays unchanged.', { name: character.name }),
+      });
+      scheduleAutoSave();
+    },
+
+    setProjectBackground: (patch) => {
+      const proj = get().activeProject;
+      if (!proj) return;
+      const next = { ...resolveBackground(proj), ...patch };
+      set({
+        activeProject: {
+          ...proj,
+          background: next,
+          ...legacyBackgroundFields(next),
+          updatedAt: Date.now(),
+        },
+      });
+      scheduleAutoSave();
+    },
+
+    setBackgroundImage: async (file) => {
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result));
+        reader.onerror = () => reject(new Error('read failed'));
+        reader.readAsDataURL(file);
+      });
+      const dims = await new Promise<{ width: number; height: number }>((resolve) => {
+        const img = new Image();
+        img.onload = () => resolve({ width: img.naturalWidth || 1024, height: img.naturalHeight || 1024 });
+        img.onerror = () => resolve({ width: 1024, height: 1024 });
+        img.src = dataUrl;
+      });
+      const proj = get().activeProject;
+      if (!proj) return;
+      const assetId = makeId('asset');
+      const previous = resolveBackground(proj);
+      const assets = { ...proj.assets, [assetId]: { id: assetId, name: 'Background', ...dims, dataUrl } };
+      // Drop the previous background image asset (it is not referenced by any layer)
+      if (previous.imageAssetId && previous.imageAssetId !== assetId) delete assets[previous.imageAssetId];
+      const next = { ...previous, kind: 'image' as const, imageAssetId: assetId };
+      set({
+        activeProject: {
+          ...proj,
+          assets,
+          background: next,
+          ...legacyBackgroundFields(next),
+          updatedAt: Date.now(),
         },
       });
       scheduleAutoSave();

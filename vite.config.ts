@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react';
 import fs from 'fs';
 import path from 'path';
 import {defineConfig} from 'vite';
+import {VitePWA} from 'vite-plugin-pwa';
 
 export default defineConfig(() => {
   return {
@@ -10,6 +11,48 @@ export default defineConfig(() => {
     plugins: [
       react(),
       tailwindcss(),
+      // Installable, fully offline PWA (relative paths keep GitHub Pages sub-path hosting working)
+      VitePWA({
+        registerType: 'autoUpdate',
+        injectRegister: 'auto',
+        includeAssets: ['favicon.png', 'apple-touch-icon.png', 'logo.png'],
+        manifest: {
+          name: 'Qamar — 2D Motion Graphics & Animation Studio',
+          short_name: 'Qamar',
+          description:
+            'Local-first 2D motion graphics, keyframe animation, and rigging studio for touchscreens.',
+          start_url: './',
+          scope: './',
+          display: 'standalone',
+          orientation: 'portrait',
+          background_color: '#070A10',
+          theme_color: '#070A10',
+          icons: [
+            {src: 'icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any'},
+            {src: 'icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any'},
+            {src: 'icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable'},
+          ],
+        },
+        workbox: {
+          // Precache the whole app shell + lazy chunks (exporters, Pixi renderers) for offline use
+          globPatterns: ['**/*.{js,css,html,png,svg,ico,webmanifest,woff,woff2}'],
+          maximumFileSizeToCacheInBytes: 8 * 1024 * 1024,
+          navigateFallback: 'index.html',
+          cleanupOutdatedCaches: true,
+          runtimeCaching: [
+            {
+              // Google Fonts stylesheets + font files: cached after first visit so text renders offline
+              urlPattern: /^https:\/\/fonts\.(?:googleapis|gstatic)\.com\/.*/i,
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'qamar-fonts',
+                expiration: {maxEntries: 40, maxAgeSeconds: 60 * 60 * 24 * 365},
+                cacheableResponse: {statuses: [0, 200]},
+              },
+            },
+          ],
+        },
+      }),
       // Copies src/assets into dist/ so root-relative URLs like
       // "/src/assets/images/..." (e.g. generate_image output) still resolve
       // in production builds. Do not remove.
@@ -20,8 +63,8 @@ export default defineConfig(() => {
           if (error) {
             return;
           }
-          const distDir = path.resolve(__dirname, 'dist');
-          const srcAssets = path.resolve(__dirname, 'src/assets');
+          const distDir = path.resolve(import.meta.dirname, 'dist');
+          const srcAssets = path.resolve(import.meta.dirname, 'src/assets');
           const distAssets = path.resolve(distDir, 'src/assets');
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
             fs.cpSync(srcAssets, distAssets, {recursive: true, force: true});
@@ -31,7 +74,7 @@ export default defineConfig(() => {
     ],
     resolve: {
       alias: {
-        '@': path.resolve(__dirname, '.'),
+        '@': path.resolve(import.meta.dirname, '.'),
       },
     },
     server: {

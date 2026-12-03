@@ -265,6 +265,8 @@ export interface Layer {
   outFrame?: number;
   /** Multi-clip image/drawing sequence on this layer's row (overrides assetId per frame) */
   clips?: LayerClip[];
+  /** OC Library character this layer was inserted from (set on the rig's root layers) */
+  ocId?: string;
 }
 
 export interface Composition {
@@ -285,6 +287,43 @@ export interface RasterAsset {
   dataUrl: string;
 }
 
+export type BackgroundKind = 'solid' | 'transparent' | 'gradient' | 'image';
+
+/** Scene background, editable at any time from the Background & Canvas settings. */
+export interface ProjectBackground {
+  kind: BackgroundKind;
+  /** Solid fill (also the base under images that don't cover the frame) */
+  color: string;
+  gradientType: 'linear' | 'radial';
+  gradientFrom: string;
+  gradientTo: string;
+  /** Linear gradient angle in degrees (0 = left → right, 90 = top → bottom) */
+  gradientAngle: number;
+  /** RasterAsset id (in Project.assets) for image backgrounds */
+  imageAssetId?: string;
+  imageFit: 'cover' | 'contain';
+}
+
+/** Reusable Original Character rig stored in the OC Library (IndexedDB `oc_library`). */
+export interface OCCharacter {
+  id: string;
+  name: string;
+  notes: string;
+  tags: string[];
+  palette: string[];
+  thumbnailDataUrl?: string;
+  /** Layers ordered back-to-front, parent links internal to the rig */
+  layers: Layer[];
+  assets: Record<string, RasterAsset>;
+  /** Nested group compositions used by the rig */
+  compositions: Record<string, Composition>;
+  /** Size of the composition the rig was saved from */
+  sourceWidth: number;
+  sourceHeight: number;
+  createdAt: number;
+  updatedAt: number;
+}
+
 export interface Project {
   id: string;
   schemaVersion: 1 | 2 | 3;
@@ -295,6 +334,8 @@ export interface Project {
   durationFrames: number;
   backgroundColor: string;
   transparentBackground: boolean;
+  /** Rich background (solid / transparent / gradient / image). Overrides the two legacy fields. */
+  background?: ProjectBackground;
   rootCompositionId: string;
   compositions: Record<string, Composition>;
   assets: Record<string, RasterAsset>;

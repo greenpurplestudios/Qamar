@@ -26,6 +26,11 @@ import { InspectorPanel } from './InspectorPanel';
 import { MotionTimeline } from './MotionTimeline';
 import { PropertySheet, type SheetMode } from './PropertySheet';
 import { GraphEditorModal } from './GraphEditorModal';
+import { ExportModal } from './ExportModal';
+import { BackgroundModal } from './BackgroundModal';
+import { OCLibraryModal, OCSaveModal } from './OCLibraryModal';
+import { ProjectMenu } from './ProjectMenu';
+import { useUiStore } from '../store/useUiStore';
 import { audioMixer } from '../engine/audioEngine';
 import { t, useI18nStore, useLang } from '../i18n';
 import { QamarLogoMark } from './QamarLogo';
@@ -92,6 +97,9 @@ export const StudioWorkspace: React.FC = () => {
 
   // Slide-up sheet over the timeline area (property sheet or layer list)
   const [sheet, setSheet] = useState<SheetMode | null>(null);
+  const dialog = useUiStore((s) => s.dialog);
+  const openDialog = useUiStore((s) => s.openDialog);
+  const closeDialog = useUiStore((s) => s.closeDialog);
   // Desktop (xl+) collapsible side panels
   const [showLeftPanel, setShowLeftPanel] = useState(true);
   const [showRightPanel, setShowRightPanel] = useState(true);
@@ -228,7 +236,7 @@ export const StudioWorkspace: React.FC = () => {
 
   if (!activeProject) return null;
 
-  const handleExport = () => {
+  const handleSaveBackup = () => {
     const json = exportActiveProjectJson();
     if (!json) return;
     const safeName =
@@ -391,21 +399,14 @@ export const StudioWorkspace: React.FC = () => {
               </button>
             </div>
 
-            <button
-              type="button"
-              onClick={toggleFocusMode}
-              aria-label={t("Focus mode (hide UI)")}
-              title={t("Focus Mode (F)")}
-              className={`${barBtn} hidden sm:flex`}
-            >
-              <Maximize2 className="w-4 h-4 text-[var(--accent)]" />
-            </button>
+            <ProjectMenu onSaveBackup={handleSaveBackup} />
 
             <button
               type="button"
-              onClick={handleExport}
-              aria-label={t("Export project backup")}
-              title={t("Export .qamar.json backup")}
+              onClick={() => openDialog('export')}
+              aria-label={t('Export Video')}
+              title={t('Export Video')}
+              data-testid="export-button"
               className={`${barBtn} !bg-[var(--accent)] !border-[var(--accent)] !text-[var(--on-accent)] px-2`}
             >
               <Download className="w-4 h-4" />
@@ -464,6 +465,10 @@ export const StudioWorkspace: React.FC = () => {
       )}
 
       <GraphEditorModal />
+      {dialog === 'export' && <ExportModal onClose={closeDialog} />}
+      {dialog === 'background' && <BackgroundModal onClose={closeDialog} />}
+      {dialog === 'ocLibrary' && <OCLibraryModal onClose={closeDialog} />}
+      {dialog === 'ocSave' && <OCSaveModal onClose={closeDialog} />}
     </div>
   );
 };
