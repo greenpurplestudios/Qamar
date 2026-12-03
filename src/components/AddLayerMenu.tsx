@@ -26,6 +26,7 @@ export const AddLayerMenu: React.FC<{ className?: string }> = ({ className = '' 
   const setNotice = useProjectStore((s) => s.setNotice);
   const setActiveTool = useToolStore((s) => s.setActiveTool);
   const openDialog = useUiStore((s) => s.openDialog);
+  const inBuilder = useProjectStore((s) => Boolean(s.activeProject?.characterBuilder));
 
   const [open, setOpen] = useState(false);
   const [pos, setPos] = useState<MenuPos | null>(null);
@@ -208,18 +209,20 @@ export const AddLayerMenu: React.FC<{ className?: string }> = ({ className = '' 
               <BookUser className="w-4 h-4 text-[var(--amber)] shrink-0" />
               {t('Insert character from OC Library')}
             </button>
-            <button
-              type="button"
-              role="menuitem"
-              className={item}
-              onClick={() => {
-                close();
-                openDialog('ocSave');
-              }}
-            >
-              <UserPlus className="w-4 h-4 text-[var(--amber)] shrink-0" />
-              {t('Save to OC Library')}
-            </button>
+            {!inBuilder && (
+              <button
+                type="button"
+                role="menuitem"
+                className={item}
+                onClick={() => {
+                  close();
+                  openDialog('ocSave');
+                }}
+              >
+                <UserPlus className="w-4 h-4 text-[var(--amber)] shrink-0" />
+                {t('Save to OC Library')}
+              </button>
+            )}
 
             <div className="h-px bg-[var(--border)] my-1" />
             <div className="qamar-micro px-2 py-1">{t("Shapes")}</div>

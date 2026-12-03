@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 
-export type StudioDialog = 'export' | 'background' | 'ocLibrary' | 'ocSave' | null;
+export type StudioDialog = 'export' | 'background' | 'ocLibrary' | 'ocSave' | 'builderSave' | 'builderExit' | null;
 
 interface UiState {
   dialog: StudioDialog;

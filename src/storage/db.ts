@@ -783,7 +783,8 @@ export async function listProjects(): Promise<ProjectSummary[]> {
   }
 
   const order = await getProjectOrder();
-  return applyProjectOrder(all.map(toProjectSummary), order);
+  // Character Builder drafts live in the OC Library, not in Project History
+  return applyProjectOrder(all.filter((p) => !p.characterBuilder).map(toProjectSummary), order);
 }
 
 export async function loadProject(id: string): Promise<Project | undefined> {
@@ -848,4 +849,18 @@ export async function saveOCCharacter(character: OCCharacter): Promise<void> {
 export async function deleteOCCharacter(id: string): Promise<void> {
   const db = await getDb();
   await db.delete('oc_library', id);
+}
+
+/** Unsaved Character Builder drafts (shown in the OC Library so work is never orphaned). */
+export async function listCharacterDrafts(): Promise<Array<ProjectSummary & { characterName: string; ocId: string | null }>> {
+  const db = await getDb();
+  const all = await db.getAll('projects');
+  return all
+    .filter((p) => p.characterBuilder)
+    .sort((a, b) => b.updatedAt - a.updatedAt)
+    .map((p) => ({
+      ...toProjectSummary(p),
+      characterName: p.characterBuilder!.name || p.name,
+      ocId: p.characterBuilder!.ocId,
+    }));
 }

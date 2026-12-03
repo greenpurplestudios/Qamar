@@ -3,6 +3,7 @@ import type {
   AnimatableProperty,
   AudioClip,
   AudioSource,
+  CharacterBuilderMeta,
   Composition,
   EasingCurve,
   HistorySnapshot,
@@ -301,6 +302,12 @@ interface ProjectStoreState {
   /** Change the scene background at any time (persisted, live on stage, used by exports) */
   setProjectBackground: (patch: Partial<ProjectBackground>) => void;
   setBackgroundImage: (file: File) => Promise<void>;
+  /** Opens the Character Builder: a hidden draft project for creating (or editing) an OC */
+  startCharacterBuilder: (character?: OCCharacter) => Promise<void>;
+  /** Update the draft's character name / notes / tags / palette */
+  updateBuilderMeta: (patch: Partial<CharacterBuilderMeta>) => void;
+  /** Leave the builder: discard (delete) or keep the draft, then return to the previous project or the hub */
+  exitCharacterBuilder: (options: { discard: boolean }) => Promise<void>;
   /** Deep-clones an OC Library character (fresh ids) into the active composition */
   insertOCCharacter: (character: OCCharacter) => void;
   clearNotice: () => void;
@@ -335,8 +342,11 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => {
         const summary = toProjectSummary(proj);
         set((s) => ({
           saveState: 'saved',
-          // Keep the user's custom hub order: update in place, new projects go first
-          projects: s.projects.some((p) => p.id === summary.id)
+          // Keep the user's custom hub order: update in place, new projects go first.
+          // Character Builder drafts never appear in Project History.
+          projects: proj.characterBuilder
+            ? s.projects
+            : s.projects.some((p) => p.id === summary.id)
             ? s.projects.map((p) => (p.id === summary.id ? summary : p))
             : [summary, ...s.projects],
         }));
@@ -2272,6 +2282,92 @@ export const useProjectStore = create<ProjectStoreState>((set, get) => {
         },
       });
       scheduleAutoSave();
+    },
+
+    startCharacterBuilder: async (character) => {
+      const current = get().activeProject;
+      // Leaving a normal project: save it so we can come back to it afterwards
+      const returnProjectId = current
+        ? current.characterBuilder
+          ? current.characterBuilder.returnProjectId
+          : current.id
+        : null;
+      if (current) {
+        if (autoSaveTimer) {
+          clearTimeout(autoSaveTimer);
+          autoSaveTimer = null;
+        }
+        await saveProject(current);
+      }
+      const width = character?.sourceWidth ?? 1080;
+      const height = character?.sourceHeight ?? 1080;
+      const draft = createBlankProject({
+        name: character ? character.name : t('New Character'),
+        width,
+        height,
+        fps: 30,
+        backgroundColor: '#070A10',
+        transparentBackground: true,
+      });
+      const rootComp = draft.compositions[draft.rootCompositionId];
+      if (character) {
+        // Edit an existing character: load a working copy of its rig (fresh ids; the master
+        // is only replaced when the builder saves back to the same library id)
+        const rig = instantiateRig(character, width, height);
+        draft.assets = rig.assets;
+        draft.compositions = { ...draft.compositions, ...rig.compositions, [rootComp.id]: { ...rootComp, layers: rig.layers } };
+      }
+      draft.characterBuilder = {
+        ocId: character?.id ?? null,
+        name: character?.name ?? '',
+        notes: character?.notes ?? '',
+        tags: character?.tags ?? [],
+        palette: character?.palette ?? [],
+        returnProjectId,
+      };
+      await saveProject(draft);
+      rasterCache.clearAll();
+      const layers = draft.compositions[draft.rootCompositionId].layers;
+      set({
+        activeProject: draft,
+        compositionStack: [draft.rootCompositionId],
+        selectedLayerId: layers[layers.length - 1]?.id ?? null,
+        undoStack: [],
+        redoStack: [],
+        saveState: 'saved',
+        notice: character
+          ? t('Editing "{name}" in the Character Builder.', { name: character.name })
+          : t('Character Builder: draw, import and rig your character, then tap Save Character.'),
+      });
+    },
+
+    updateBuilderMeta: (patch) => {
+      const proj = get().activeProject;
+      if (!proj?.characterBuilder) return;
+      set({ activeProject: { ...proj, characterBuilder: { ...proj.characterBuilder, ...patch }, updatedAt: Date.now() } });
+      scheduleAutoSave();
+    },
+
+    exitCharacterBuilder: async ({ discard }) => {
+      const proj = get().activeProject;
+      if (!proj?.characterBuilder) return;
+      if (autoSaveTimer) {
+        clearTimeout(autoSaveTimer);
+        autoSaveTimer = null;
+      }
+      if (discard) await dbDeleteProject(proj.id);
+      else await saveProject(proj);
+      const returnId = proj.characterBuilder.returnProjectId;
+      const projects = await listProjects();
+      set({
+        activeProject: null,
+        compositionStack: [],
+        selectedLayerId: null,
+        undoStack: [],
+        redoStack: [],
+        projects,
+      });
+      if (returnId && projects.some((p) => p.id === returnId)) await get().openProject(returnId);
     },
 
     insertOCCharacter: (character) => {

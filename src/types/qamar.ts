@@ -324,6 +324,18 @@ export interface OCCharacter {
   updatedAt: number;
 }
 
+/** Marks a project as an OC Library Character Builder draft (hidden from Project History). */
+export interface CharacterBuilderMeta {
+  /** Library character being edited (null = creating a new character) */
+  ocId: string | null;
+  name: string;
+  notes: string;
+  tags: string[];
+  palette: string[];
+  /** Project to reopen after saving/leaving the builder (null = back to the hub) */
+  returnProjectId: string | null;
+}
+
 export interface Project {
   id: string;
   schemaVersion: 1 | 2 | 3;
@@ -336,6 +348,8 @@ export interface Project {
   transparentBackground: boolean;
   /** Rich background (solid / transparent / gradient / image). Overrides the two legacy fields. */
   background?: ProjectBackground;
+  /** Present only on Character Builder drafts */
+  characterBuilder?: CharacterBuilderMeta;
   rootCompositionId: string;
   compositions: Record<string, Composition>;
   assets: Record<string, RasterAsset>;

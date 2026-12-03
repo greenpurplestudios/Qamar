@@ -14,6 +14,8 @@ import {
   Sun,
   Undo2,
   X,
+  UserCheck,
+  UserRound,
 } from 'lucide-react';
 import { useProjectStore } from '../store/useProjectStore';
 import { useToolStore } from '../store/useToolStore';
@@ -30,6 +32,7 @@ import { ExportModal } from './ExportModal';
 import { BackgroundModal } from './BackgroundModal';
 import { OCLibraryModal, OCSaveModal } from './OCLibraryModal';
 import { ProjectMenu } from './ProjectMenu';
+import { BuilderExitModal, BuilderSaveModal } from './CharacterBuilderDialogs';
 import { useUiStore } from '../store/useUiStore';
 import { audioMixer } from '../engine/audioEngine';
 import { t, useI18nStore, useLang } from '../i18n';
@@ -100,6 +103,7 @@ export const StudioWorkspace: React.FC = () => {
   const dialog = useUiStore((s) => s.dialog);
   const openDialog = useUiStore((s) => s.openDialog);
   const closeDialog = useUiStore((s) => s.closeDialog);
+  const builder = activeProject?.characterBuilder ?? null;
   // Desktop (xl+) collapsible side panels
   const [showLeftPanel, setShowLeftPanel] = useState(true);
   const [showRightPanel, setShowRightPanel] = useState(true);
@@ -278,7 +282,7 @@ export const StudioWorkspace: React.FC = () => {
           <header dir={dir} className="h-10 px-1.5 bg-[var(--bg-panel)] border-b border-[var(--border)] flex items-center gap-1 shrink-0 z-20">
             <button
               type="button"
-              onClick={() => void closeProject()}
+              onClick={() => (builder ? openDialog('builderExit') : void closeProject())}
               aria-label={t("Back to projects")}
               className={barBtn}
             >
@@ -287,8 +291,18 @@ export const StudioWorkspace: React.FC = () => {
             <QamarLogoMark size={28} className="hidden min-[380px]:inline-flex" />
 
             <div className="flex items-center gap-1 min-w-0 flex-1 overflow-x-auto qamar-no-scrollbar">
-              <span className="font-display text-[13px] font-semibold truncate max-w-[140px] sm:max-w-[240px] px-1">
-                {activeProject.name}
+              {builder && (
+                <span
+                  data-testid="builder-badge"
+                  title={t('Character Builder')}
+                  className="shrink-0 h-6 px-1 flex items-center gap-1 rounded-[2px] border border-[var(--amber)] text-[var(--amber)] text-[10px] font-semibold"
+                >
+                  <UserRound className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">{t('Character Builder')}</span>
+                </span>
+              )}
+              <span className="font-display text-[13px] font-semibold truncate max-w-[140px] sm:max-w-[240px] px-1" dir="auto">
+                {builder ? builder.name || t('New Character') : activeProject.name}
               </span>
               {breadcrumbs.length > 1 &&
                 breadcrumbs.slice(1).map((crumb, i) => {
@@ -399,21 +413,37 @@ export const StudioWorkspace: React.FC = () => {
               </button>
             </div>
 
-            <ProjectMenu onSaveBackup={handleSaveBackup} />
+            {builder ? (
+              <button
+                type="button"
+                onClick={() => openDialog('builderSave')}
+                aria-label={t('Save Character to Library')}
+                title={t('Save Character to Library')}
+                data-testid="builder-save"
+                className={`${barBtn} !bg-[var(--amber)] !border-[var(--amber)] !text-[var(--bg-app)] px-2`}
+              >
+                <UserCheck className="w-4 h-4" />
+                <span className="hidden sm:inline text-[11px] font-semibold">{t('Save Character')}</span>
+              </button>
+            ) : (
+              <>
+              <ProjectMenu onSaveBackup={handleSaveBackup} />
 
-            <button
-              type="button"
-              onClick={() => openDialog('export')}
-              aria-label={t('Export Video')}
-              title={t('Export Video')}
-              data-testid="export-button"
-              className={`${barBtn} !bg-[var(--accent)] !border-[var(--accent)] !text-[var(--on-accent)] px-2`}
-            >
-              <Download className="w-4 h-4" />
-              <span className="hidden sm:inline text-[11px] font-semibold uppercase tracking-[0.08em]">
-                {t("Export")}
-              </span>
-            </button>
+              <button
+                type="button"
+                onClick={() => openDialog('export')}
+                aria-label={t('Export Video')}
+                title={t('Export Video')}
+                data-testid="export-button"
+                className={`${barBtn} !bg-[var(--accent)] !border-[var(--accent)] !text-[var(--on-accent)] px-2`}
+              >
+                <Download className="w-4 h-4" />
+                <span className="hidden sm:inline text-[11px] font-semibold uppercase tracking-[0.08em]">
+                  {t("Export")}
+                </span>
+              </button>
+              </>
+            )}
           </header>
         )}
 
@@ -469,6 +499,10 @@ export const StudioWorkspace: React.FC = () => {
       {dialog === 'background' && <BackgroundModal onClose={closeDialog} />}
       {dialog === 'ocLibrary' && <OCLibraryModal onClose={closeDialog} />}
       {dialog === 'ocSave' && <OCSaveModal onClose={closeDialog} />}
+      {dialog === 'builderSave' && <BuilderSaveModal onClose={closeDialog} />}
+      {dialog === 'builderExit' && (
+        <BuilderExitModal onClose={closeDialog} onSave={() => openDialog('builderSave')} />
+      )}
     </div>
   );
 };
