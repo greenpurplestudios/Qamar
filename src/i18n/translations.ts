@@ -555,6 +555,28 @@ const AR: Record<string, string> = {
   'Delete character': 'حذف الشخصية',
   'Inserted "{name}" — edit freely; the library master stays unchanged.': 'تمت إضافة "{name}" — عدّلها بحرية؛ تبقى النسخة الأصلية في المكتبة دون تغيير.',
 
+  // ---------- Character Builder ----------
+  'Create Character': 'إنشاء شخصية',
+  'Open the Character Builder: draw, import, rig pivots and expressions': 'افتح ورشة بناء الشخصية: ارسم واستورد واضبط المحاور والتعابير',
+  'Character Builder': 'ورشة بناء الشخصية',
+  'Save Character': 'حفظ الشخصية',
+  'Save Character to Library': 'حفظ الشخصية في المكتبة',
+  'Updates the master copy of "{name}"': 'يحدّث النسخة الأصلية من "{name}"',
+  'New character': 'شخصية جديدة',
+  'Every layer in the builder is saved as one rig — hierarchy, pivots, expressions, clips and shaders.':
+    'تُحفظ كل طبقات الورشة كشخصية واحدة — بالتسلسل الهرمي والمحاور والتعابير والمقاطع والتأثيرات.',
+  'Add at least one layer first.': 'أضف طبقة واحدة على الأقل أولًا.',
+  'Leave the Character Builder?': 'الخروج من ورشة بناء الشخصية؟',
+  'Leave & keep draft': 'خروج مع الاحتفاظ بالمسودة',
+  'Discard draft': 'حذف المسودة',
+  'Kept drafts appear under Unsaved drafts in the OC Library.': 'تظهر المسودات المحفوظة ضمن «مسودات غير محفوظة» في مكتبة الشخصيات.',
+  'Unsaved drafts': 'مسودات غير محفوظة',
+  Resume: 'متابعة',
+  'Tap Create Character to build your first OC.': 'اضغط «إنشاء شخصية» لبناء أول شخصية لك.',
+  'Editing "{name}" in the Character Builder.': 'تعديل "{name}" في ورشة بناء الشخصية.',
+  'Character Builder: draw, import and rig your character, then tap Save Character.':
+    'ورشة بناء الشخصية: ارسم واستورد وجهّز شخصيتك، ثم اضغط «حفظ الشخصية».',
+
   // ---------- Store notices ----------
   'Project could not be found in local storage.': 'لم يُعثر على المشروع في التخزين المحلي.',
   'Imported "{name}" to local storage.': 'تم استيراد "{name}" إلى التخزين المحلي.',

@@ -5,6 +5,7 @@ import type {
   AudioTrack,
   BackgroundKind,
   BlendModeType,
+  CharacterBuilderMeta,
   Composition,
   EasingCurve,
   EasingKind,
@@ -146,6 +147,7 @@ export function validateProjectObject(obj: Record<string, unknown>): Project {
     backgroundColor: typeof obj.backgroundColor === 'string' ? obj.backgroundColor : '#0B0F19',
     transparentBackground: Boolean(obj.transparentBackground),
     background: validateBackground(obj.background, assets),
+    characterBuilder: validateCharacterBuilder(obj.characterBuilder),
     rootCompositionId,
     compositions,
     assets,
@@ -756,5 +758,21 @@ export function validateOCCharacter(raw: unknown): OCCharacter {
     sourceHeight,
     createdAt: Number(obj.createdAt) || now,
     updatedAt: Number(obj.updatedAt) || now,
+  };
+}
+
+/** Validates Character Builder draft metadata. */
+export function validateCharacterBuilder(raw: unknown): CharacterBuilderMeta | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const b = raw as Record<string, unknown>;
+  const strList = (v: unknown, max: number) =>
+    Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && x.trim().length > 0).slice(0, max) : [];
+  return {
+    ocId: typeof b.ocId === 'string' && b.ocId ? b.ocId : null,
+    name: typeof b.name === 'string' ? b.name.slice(0, 80) : '',
+    notes: typeof b.notes === 'string' ? b.notes.slice(0, 4000) : '',
+    tags: strList(b.tags, 20),
+    palette: strList(b.palette, 16).filter((c) => /^#[0-9a-fA-F]{6}$/.test(c)).map((c) => c.toUpperCase()),
+    returnProjectId: typeof b.returnProjectId === 'string' && b.returnProjectId ? b.returnProjectId : null,
   };
 }

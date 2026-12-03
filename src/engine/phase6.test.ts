@@ -253,3 +253,26 @@ test('OC characters round-trip through .oc.qamar.json and layer ocId persists in
   const proj = parseProjectFromJson(serializeProjectToJson(project([layer('x', { ocId: 'oc1' })])));
   assert.equal(proj.compositions.root.layers[0].ocId, 'oc1');
 });
+
+test('Character Builder draft metadata round-trips and is sanitised', () => {
+  const proj = project([layer('body')], {
+    characterBuilder: {
+      ocId: 'oc_maryam',
+      name: 'Maryam',
+      notes: 'Purple hijab, green eyes',
+      tags: ['main', ''],
+      palette: ['#8b5cf6', 'nope', '#34D399'],
+      returnProjectId: 'proj_scene',
+    },
+  });
+  const back = parseProjectFromJson(serializeProjectToJson(proj));
+  assert.deepEqual(back.characterBuilder, {
+    ocId: 'oc_maryam',
+    name: 'Maryam',
+    notes: 'Purple hijab, green eyes',
+    tags: ['main'],
+    palette: ['#8B5CF6', '#34D399'],
+    returnProjectId: 'proj_scene',
+  });
+  assert.equal(parseProjectFromJson(serializeProjectToJson(project([]))).characterBuilder, undefined);
+});

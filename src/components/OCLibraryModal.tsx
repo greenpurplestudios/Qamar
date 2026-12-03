@@ -1,13 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowLeft,
   Check,
   Download,
   Pencil,
   Plus,
   RefreshCw,
   Trash2,
-  Upload,
   UserPlus,
   UserRound,
   X,
@@ -27,7 +25,8 @@ import {
   trimToThumbnail,
 } from '../engine/ocRig';
 import { downloadBlob, exportFileName } from '../engine/exporter';
-import { serializeOCToJson, validateOCCharacter } from '../storage/projectSerialization';
+import { serializeOCToJson } from '../storage/projectSerialization';
+import { deleteProject, listCharacterDrafts } from '../storage/db';
 import { t } from '../i18n';
 import { ColorField } from './ColorPicker';
 import { SharpModal } from './SharpModal';
@@ -79,14 +78,14 @@ const PaletteEditor: React.FC<{ palette: string[]; onChange: (p: string[]) => vo
   </div>
 );
 
-interface DetailsValue {
+export interface DetailsValue {
   name: string;
   notes: string;
   tags: string;
   palette: string[];
 }
 
-const DetailsForm: React.FC<{ value: DetailsValue; onChange: (v: DetailsValue) => void }> = ({ value, onChange }) => (
+export const DetailsForm: React.FC<{ value: DetailsValue; onChange: (v: DetailsValue) => void }> = ({ value, onChange }) => (
   <div className="space-y-3">
     <label className="block space-y-1">
       <span className="qamar-micro">{t('Character Name')}</span>
@@ -124,7 +123,7 @@ const DetailsForm: React.FC<{ value: DetailsValue; onChange: (v: DetailsValue) =
   </div>
 );
 
-const parseTags = (s: string) =>
+export const parseTags = (s: string) =>
   s
     .split(/[,،]/)
     .map((x) => x.trim())
@@ -348,86 +347,41 @@ export const OCSaveModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
 };
 
 /* ------------------------------------------------------------------ */
-/* Browse / insert / edit / import / export                            */
+/* Browse / create / edit (builder) / insert / export                  */
 /* ------------------------------------------------------------------ */
+
+type Draft = Awaited<ReturnType<typeof listCharacterDrafts>>[number];
 
 export const OCLibraryModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   const activeProject = useProjectStore((s) => s.activeProject);
   const insertOCCharacter = useProjectStore((s) => s.insertOCCharacter);
-  const setNotice = useProjectStore((s) => s.setNotice);
+  const startCharacterBuilder = useProjectStore((s) => s.startCharacterBuilder);
+  const openProject = useProjectStore((s) => s.openProject);
   const characters = useOCStore((s) => s.characters);
   const loaded = useOCStore((s) => s.loaded);
   const load = useOCStore((s) => s.load);
-  const save = useOCStore((s) => s.save);
   const remove = useOCStore((s) => s.remove);
-  const importRef = useRef<HTMLInputElement | null>(null);
-  const [editing, setEditing] = useState<OCCharacter | null>(null);
-  const [draft, setDraft] = useState<DetailsValue | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
+  const [drafts, setDrafts] = useState<Draft[]>([]);
+  const [busy, setBusy] = useState(false);
+  const inBuilder = Boolean(activeProject?.characterBuilder);
 
   useEffect(() => {
     void load();
-  }, [load]);
+    void listCharacterDrafts()
+      .then((all) => setDrafts(all.filter((d) => d.id !== activeProject?.id)))
+      .catch(() => setDrafts([]));
+  }, [load, activeProject?.id]);
 
-  const handleImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = Array.from(e.target.files ?? []);
-    e.target.value = '';
-    for (const file of files) {
-      try {
-        const oc = validateOCCharacter(JSON.parse(await file.text()));
-        // Imported characters get a new library id when one already exists
-        const exists = characters.some((c) => c.id === oc.id);
-        const id = exists ? makeOcId('oc') : oc.id;
-        await save({
-          ...oc,
-          id,
-          layers: oc.layers.map((l) => (l.parentId ? l : { ...l, ocId: id })),
-          updatedAt: Date.now(),
-        });
-        setNotice(t('Imported character "{name}".', { name: oc.name }));
-      } catch (err) {
-        setNotice(err instanceof Error ? t(err.message) : t('Could not import that character file.'));
-      }
+  const openBuilder = async (oc?: OCCharacter) => {
+    setBusy(true);
+    try {
+      await startCharacterBuilder(oc);
+      onClose();
+    } finally {
+      setBusy(false);
     }
   };
-
-  if (editing && draft) {
-    return (
-      <SharpModal
-        title={t('Edit Character')}
-        subtitle={editing.name}
-        onClose={() => setEditing(null)}
-        footer={
-          <div className="flex gap-1.5">
-            <button type="button" onClick={() => setEditing(null)} className={`${btn} flex-1 border-[var(--border)] text-[var(--text-main)]`}>
-              <ArrowLeft className="w-4 h-4 rtl:rotate-180" />
-              {t('Back')}
-            </button>
-            <button
-              type="button"
-              onClick={async () => {
-                await save({
-                  ...editing,
-                  name: draft.name.trim() || editing.name,
-                  notes: draft.notes,
-                  tags: parseTags(draft.tags),
-                  palette: draft.palette,
-                  updatedAt: Date.now(),
-                });
-                setEditing(null);
-              }}
-              className={`${btn} flex-1 bg-[var(--accent)] border-[var(--accent)] text-[var(--on-accent)]`}
-            >
-              <Check className="w-4 h-4" />
-              {t('Save')}
-            </button>
-          </div>
-        }
-      >
-        <DetailsForm value={draft} onChange={setDraft} />
-      </SharpModal>
-    );
-  }
 
   return (
     <SharpModal
@@ -438,27 +392,63 @@ export const OCLibraryModal: React.FC<{ onClose: () => void }> = ({ onClose }) =
       testId="oc-library-modal"
     >
       <div className="space-y-3">
-        <div className="flex gap-1.5">
-          <button
-            type="button"
-            onClick={() => importRef.current?.click()}
-            className={`${btn} flex-1 border-[var(--border)] bg-[var(--bg-app)] text-[var(--text-main)]`}
-          >
-            <Upload className="w-4 h-4" />
-            {t('Import .oc.qamar.json')}
-          </button>
-          <input
-            ref={importRef}
-            type="file"
-            multiple
-            accept=".json,application/json"
-            className="hidden"
-            aria-label={t('Import .oc.qamar.json')}
-            onChange={handleImport}
-          />
-        </div>
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => void openBuilder()}
+          data-testid="oc-create-character"
+          className="w-full min-h-[60px] px-3 flex items-center gap-3 rounded-[2px] bg-[var(--accent)] border border-[var(--accent)] text-[var(--on-accent)] text-start disabled:opacity-50"
+        >
+          <span className="w-9 h-9 shrink-0 flex items-center justify-center rounded-[2px] border border-[var(--on-accent)]/40">
+            <UserPlus className="w-5 h-5" />
+          </span>
+          <span className="min-w-0">
+            <span className="block text-[15px] font-semibold">{t('Create Character')}</span>
+            <span className="block text-[11px] opacity-85">
+              {t('Open the Character Builder: draw, import, rig pivots and expressions')}
+            </span>
+          </span>
+        </button>
+
         {!activeProject && (
           <p className="text-[11px] text-[var(--text-muted)]">{t('Open a project to insert characters into a scene.')}</p>
+        )}
+
+        {drafts.length > 0 && (
+          <div className="space-y-1" data-testid="oc-drafts">
+            <span className="qamar-micro">{t('Unsaved drafts')}</span>
+            {drafts.map((d) => (
+              <div key={d.id} className="flex items-center gap-2 p-1.5 border border-dashed border-[var(--amber)] rounded-[2px] bg-[var(--bg-app)]">
+                <span className="w-10 h-10 shrink-0 rounded-[2px] border border-[var(--border)] qamar-checkerboard overflow-hidden">
+                  {d.thumbnailDataUrl && <img src={d.thumbnailDataUrl} alt="" className="w-full h-full object-cover" />}
+                </span>
+                <span className="flex-1 min-w-0 text-[12px] font-semibold text-[var(--text-main)] truncate" dir="auto">
+                  {d.characterName}
+                </span>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await openProject(d.id);
+                    onClose();
+                  }}
+                  className={`${btn} px-2.5 border-[var(--amber)] text-[var(--amber)]`}
+                >
+                  {t('Resume')}
+                </button>
+                <button
+                  type="button"
+                  aria-label={t('Discard draft')}
+                  onClick={async () => {
+                    await deleteProject(d.id);
+                    setDrafts((list) => list.filter((x) => x.id !== d.id));
+                  }}
+                  className={`${btn} px-2.5 border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--rose)]`}
+                >
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              </div>
+            ))}
+          </div>
         )}
 
         {loaded && characters.length === 0 && (
@@ -466,7 +456,7 @@ export const OCLibraryModal: React.FC<{ onClose: () => void }> = ({ onClose }) =
             <UserRound className="w-8 h-8 mx-auto mb-2 text-[var(--text-muted)]" />
             <div className="text-[13px] font-semibold text-[var(--text-main)]">{t('No characters yet')}</div>
             <p className="text-[12px] text-[var(--text-muted)] mt-1">
-              {t('In the studio, select your rig and choose ⋯ → Save to OC Library.')}
+              {t('Tap Create Character to build your first OC.')}
             </p>
           </div>
         )}
@@ -511,7 +501,7 @@ export const OCLibraryModal: React.FC<{ onClose: () => void }> = ({ onClose }) =
               <div className="mt-auto flex gap-1 p-1.5 border-t border-[var(--border)]">
                 <button
                   type="button"
-                  disabled={!activeProject}
+                  disabled={!activeProject || inBuilder}
                   onClick={() => {
                     insertOCCharacter(oc);
                     onClose();
@@ -524,11 +514,11 @@ export const OCLibraryModal: React.FC<{ onClose: () => void }> = ({ onClose }) =
                 </button>
                 <button
                   type="button"
-                  onClick={() => {
-                    setEditing(oc);
-                    setDraft({ name: oc.name, notes: oc.notes, tags: oc.tags.join(', '), palette: oc.palette });
-                  }}
+                  disabled={busy}
+                  onClick={() => void openBuilder(oc)}
                   aria-label={t('Edit Character')}
+                  title={t('Edit Character')}
+                  data-testid="oc-edit"
                   className={`${btn} px-2.5 border-[var(--border)] text-[var(--text-main)]`}
                 >
                   <Pencil className="w-4 h-4" />
