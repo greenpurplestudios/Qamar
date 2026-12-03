@@ -3,6 +3,7 @@ import type {
   AudioClip,
   AudioSource,
   AudioTrack,
+  BackgroundKind,
   BlendModeType,
   Composition,
   EasingCurve,
@@ -14,7 +15,9 @@ import type {
   LayerKeyframes,
   LoopMode,
   MotionModifier,
+  OCCharacter,
   Project,
+  ProjectBackground,
   RasterAsset,
   ShaderEffect,
   ShaderEffectType,
@@ -129,23 +132,7 @@ export function validateProjectObject(obj: Record<string, unknown>): Project {
     throw new Error('Root composition was not found in project compositions.');
   }
 
-  const assets: Record<string, RasterAsset> = {};
-  if (obj.assets && typeof obj.assets === 'object' && !Array.isArray(obj.assets)) {
-    for (const [assetId, rawAsset] of Object.entries(obj.assets as Record<string, unknown>)) {
-      if (rawAsset && typeof rawAsset === 'object') {
-        const a = rawAsset as Record<string, unknown>;
-        if (typeof a.dataUrl === 'string' && a.dataUrl.startsWith('data:image/')) {
-          assets[assetId] = {
-            id: typeof a.id === 'string' ? a.id : assetId,
-            name: typeof a.name === 'string' ? a.name : 'Asset',
-            width: Math.max(1, Number(a.width) || width),
-            height: Math.max(1, Number(a.height) || height),
-            dataUrl: a.dataUrl,
-          };
-        }
-      }
-    }
-  }
+  const assets = validateAssets(obj.assets, width, height);
 
   const now = Date.now();
   return {
@@ -158,6 +145,7 @@ export function validateProjectObject(obj: Record<string, unknown>): Project {
     durationFrames: Math.max(1, Math.round(Number(obj.durationFrames) || fps * 4)),
     backgroundColor: typeof obj.backgroundColor === 'string' ? obj.backgroundColor : '#0B0F19',
     transparentBackground: Boolean(obj.transparentBackground),
+    background: validateBackground(obj.background, assets),
     rootCompositionId,
     compositions,
     assets,
@@ -491,6 +479,7 @@ function validateLayer(rawLayer: unknown, index: number): Layer {
     inFrame: validateFrameNumber(l.inFrame),
     outFrame: validateFrameNumber(l.outFrame),
     clips: validateLayerClips(l.clips),
+    ocId: typeof l.ocId === 'string' && l.ocId ? l.ocId : undefined,
   };
 }
 
@@ -672,4 +661,100 @@ export function applyProjectOrder<T extends { id: string; updatedAt: number }>(i
   const known = items.filter((p) => pos.has(p.id)).sort((a, b) => pos.get(a.id)! - pos.get(b.id)!);
   const fresh = items.filter((p) => !pos.has(p.id)).sort((a, b) => b.updatedAt - a.updatedAt);
   return [...fresh, ...known];
+}
+
+const HEX_RE = /^#[0-9a-fA-F]{6}$/;
+
+/** Validates the rich scene background; drops image backgrounds whose asset is missing. */
+export function validateBackground(
+  raw: unknown,
+  assets: Record<string, RasterAsset>
+): ProjectBackground | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const b = raw as Record<string, unknown>;
+  const kinds: BackgroundKind[] = ['solid', 'transparent', 'gradient', 'image'];
+  let kind: BackgroundKind = kinds.includes(b.kind as BackgroundKind) ? (b.kind as BackgroundKind) : 'solid';
+  const color = (v: unknown, fallback: string) => (typeof v === 'string' && HEX_RE.test(v) ? v : fallback);
+  const imageAssetId = typeof b.imageAssetId === 'string' && assets[b.imageAssetId] ? b.imageAssetId : undefined;
+  if (kind === 'image' && !imageAssetId) kind = 'solid';
+  return {
+    kind,
+    color: color(b.color, '#070A10'),
+    gradientType: b.gradientType === 'radial' ? 'radial' : 'linear',
+    gradientFrom: color(b.gradientFrom, '#141C2B'),
+    gradientTo: color(b.gradientTo, '#8B5CF6'),
+    gradientAngle: Number.isFinite(Number(b.gradientAngle)) ? ((Number(b.gradientAngle) % 360) + 360) % 360 : 90,
+    imageAssetId,
+    imageFit: b.imageFit === 'contain' ? 'contain' : 'cover',
+  };
+}
+
+/** Keeps only well-formed image assets. */
+export function validateAssets(raw: unknown, fallbackW: number, fallbackH: number): Record<string, RasterAsset> {
+  const assets: Record<string, RasterAsset> = {};
+  if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+    for (const [assetId, rawAsset] of Object.entries(raw as Record<string, unknown>)) {
+      if (rawAsset && typeof rawAsset === 'object') {
+        const a = rawAsset as Record<string, unknown>;
+        if (typeof a.dataUrl === 'string' && a.dataUrl.startsWith('data:image/')) {
+          assets[assetId] = {
+            id: typeof a.id === 'string' ? a.id : assetId,
+            name: typeof a.name === 'string' ? a.name : 'Asset',
+            width: Math.max(1, Number(a.width) || fallbackW),
+            height: Math.max(1, Number(a.height) || fallbackH),
+            dataUrl: a.dataUrl,
+          };
+        }
+      }
+    }
+  }
+  return assets;
+}
+
+export interface OCBackupFile {
+  format: 'qamar-oc';
+  version: 1;
+  exportedAt: number;
+  character: OCCharacter;
+}
+
+export function serializeOCToJson(character: OCCharacter): string {
+  const file: OCBackupFile = { format: 'qamar-oc', version: 1, exportedAt: Date.now(), character };
+  return JSON.stringify(file);
+}
+
+/** Validates an OC Library character (from IndexedDB or an imported .oc.qamar.json). */
+export function validateOCCharacter(raw: unknown): OCCharacter {
+  const wrapper = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : null;
+  const obj = (wrapper && wrapper.format === 'qamar-oc' ? wrapper.character : raw) as Record<string, unknown> | null;
+  if (!obj || typeof obj !== 'object') throw new Error('This file is not a Qamar character.');
+  const sourceWidth = Math.max(64, Math.round(Number(obj.sourceWidth) || 1080));
+  const sourceHeight = Math.max(64, Math.round(Number(obj.sourceHeight) || 1080));
+  if (!Array.isArray(obj.layers) || obj.layers.length === 0) throw new Error('This character has no layers.');
+  const layers = obj.layers.map((l, i) => validateLayer(l, i));
+  const compositions: Record<string, Composition> = {};
+  if (obj.compositions && typeof obj.compositions === 'object' && !Array.isArray(obj.compositions)) {
+    for (const [id, c] of Object.entries(obj.compositions as Record<string, unknown>)) {
+      compositions[id] = validateComposition(id, c, sourceWidth, sourceHeight);
+    }
+  }
+  const now = Date.now();
+  const strList = (v: unknown, max: number) =>
+    Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && x.trim().length > 0).map((x) => x.trim()).slice(0, max) : [];
+  return {
+    id: typeof obj.id === 'string' && obj.id ? obj.id : `oc_${now.toString(36)}`,
+    name: typeof obj.name === 'string' && obj.name.trim() ? obj.name.trim().slice(0, 80) : 'Character',
+    notes: typeof obj.notes === 'string' ? obj.notes.slice(0, 4000) : '',
+    tags: strList(obj.tags, 20),
+    palette: strList(obj.palette, 16).filter((c) => /^#[0-9a-fA-F]{6}$/.test(c)).map((c) => c.toUpperCase()),
+    thumbnailDataUrl:
+      typeof obj.thumbnailDataUrl === 'string' && obj.thumbnailDataUrl.startsWith('data:image/') ? obj.thumbnailDataUrl : undefined,
+    layers,
+    assets: validateAssets(obj.assets, sourceWidth, sourceHeight),
+    compositions,
+    sourceWidth,
+    sourceHeight,
+    createdAt: Number(obj.createdAt) || now,
+    updatedAt: Number(obj.updatedAt) || now,
+  };
 }

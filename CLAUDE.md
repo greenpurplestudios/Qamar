@@ -27,6 +27,7 @@ GitHub Pages from `main` via `.github/workflows/deploy.yml`.
   Night = "Obsidian Studio" (default), Day = "Daylight Studio" via `<html data-theme="day">`.
 - Theme state: `src/store/useThemeStore.ts` (persisted in `localStorage['qamar.theme']`);
   `index.html` applies it pre-paint. Text on solid accent uses `text-[var(--on-accent)]`.
+- Brand: logo `public/logo.png` via `QamarLogoMark`; icons in `public/` (`import.meta.env.BASE_URL`).
 - Section titles: `className="qamar-micro"` (10px, semibold, 0.12em tracking, uppercase).
 - Timecodes/coordinates: `font-mono tabular-nums`. Sliders: `qamar-slider` (2px track, square thumb).
 
@@ -36,10 +37,6 @@ GitHub Pages from `main` via `.github/workflows/deploy.yml`.
 - Language persists in `localStorage['qamar.lang']`; App subscribes so the tree re-renders on switch.
 - Put `dir={dir}` (from `useLang()`) on text containers (top bar, sheets, panels, modals). Keep the
   Pixi canvas and `MotionTimeline` `dir="ltr"` so geometry never mirrors. No letter-spacing in Arabic.
-
-## Brand
-- Logo: `public/logo.png` (transparent) via `QamarLogoMark`; icons `favicon.png`, `icon-192/512.png`,
-  `apple-touch-icon.png`, `manifest.webmanifest`. Reference public files with `import.meta.env.BASE_URL`.
 
 ## Layout (`src/components/StudioWorkspace.tsx`)
 - Root is locked to `100dvh` with `qamar-safe-area` + `qamar-gesture-lock`
@@ -71,5 +68,12 @@ GitHub Pages from `main` via `.github/workflows/deploy.yml`.
 - Timeline zoom is pixels-per-second (`timelineZoom`, 1.5–6000); ruler math in `timelineScale.ts`.
 - Colors: use `ColorField` (`src/components/ColorPicker.tsx`) — HSV wheel, alpha, HEX/RGB/HSV,
   recents + swatches in localStorage. Long-press reordering: `src/hooks/useLongPressReorder.ts`.
+- Export → `ExportModal` → `engine/exporter.ts` (MP4/WebM: WebCodecs+`mediabunny`, MediaRecorder
+  fallback; GIF `gifenc`; PNG zip `jszip`) using clean `engine.renderFrame()` frames via
+  `engineRegistry`. `.qamar.json` backup is only in the ⋯ menu (Save Project Backup).
+- Background: read `project.background` only via `resolveBackground()` (`engine/background.ts`).
+- OC Library: IndexedDB store `oc_library` (DB v2), `useOCStore`, rig logic in `engine/ocRig.ts`
+  (`collectRig` / `instantiateRig` with fresh ids; root layers carry `ocId` for Update Master).
+- PWA: `vite-plugin-pwa` (autoUpdate, Workbox precache) in `vite.config.ts`; icons in `public/`.
 - History: call `pushHistorySnapshot(label)` once at the start of a drag, then update with
   `recordHistory=false`.

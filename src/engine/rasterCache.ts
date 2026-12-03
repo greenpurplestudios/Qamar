@@ -78,6 +78,11 @@ class RasterCache {
     return p;
   }
 
+  /** Resolves once every raster that is currently decoding has been drawn (used before export). */
+  public async waitForPending(): Promise<void> {
+    await Promise.all(Array.from(this.loading.values()));
+  }
+
   public getContext(assetId: string): CanvasRenderingContext2D | null {
     return this.entries.get(assetId)?.ctx ?? null;
   }

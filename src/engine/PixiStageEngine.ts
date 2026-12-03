@@ -4,6 +4,7 @@ import {
   Container,
   Graphics,
   Matrix,
+  RenderTexture,
   Sprite,
   Texture,
   TilingSprite,
@@ -39,6 +40,7 @@ import {
 import { DEFAULT_TEXT_STYLE, textCanvasCache } from './textRenderer';
 import { rasterCache } from './rasterCache';
 import { shaderFilterPool } from './shaderFilters';
+import { fitRect, paintGradient, resolveBackground } from './background';
 
 type DragMode =
   | { kind: 'none' }
@@ -226,6 +228,9 @@ export class PixiStageEngine {
   private worldContainer = new Container();
   private artboardBorder = new Graphics();
   private checkerboardTexture: Texture | null = null;
+  private gradientCache: { key: string; texture: Texture } | null = null;
+  /** True while rendering export frames: suppresses editor-only overlays (group outlines, gizmos). */
+  private exporting = false;
   private artboardBgContainer = new Container();
   private onionSkinContainer = new Container();
   private compContentContainer = new Container();
@@ -384,6 +389,8 @@ export class PixiStageEngine {
     shaderFilterPool.clear();
     this.checkerboardTexture?.destroy(true);
     this.checkerboardTexture = null;
+    this.gradientCache?.texture.destroy(true);
+    this.gradientCache = null;
 
     if (this.app) {
       const canvas = this.app.canvas;
@@ -416,24 +423,13 @@ export class PixiStageEngine {
     const frame = this.cb.getCurrentFrame();
     const onionSkin = this.cb.getOnionSkinEnabled();
 
-    // 1. Artboard background & mask
+    // 1. Artboard background & mask (nested group comps always show the checkerboard)
     this.artboardBgContainer.removeChildren();
-    if (project.transparentBackground || comp.id !== project.rootCompositionId) {
-      if (this.checkerboardTexture) {
-        const tiling = new TilingSprite({
-          texture: this.checkerboardTexture,
-          width: comp.width,
-          height: comp.height,
-        });
-        this.artboardBgContainer.addChild(tiling);
-      }
-    } else {
-      const bg = new Graphics();
-      bg.rect(0, 0, comp.width, comp.height).fill({
-        color: parseHexColor(project.backgroundColor, 0x070a10),
-      });
-      this.artboardBgContainer.addChild(bg);
-    }
+    const bgNode =
+      comp.id !== project.rootCompositionId
+        ? this.buildCheckerboard(comp.width, comp.height)
+        : this.buildBackgroundNode(project, comp.width, comp.height, true);
+    if (bgNode) this.artboardBgContainer.addChild(bgNode);
 
     this.artboardMask.clear();
     this.artboardMask.rect(0, 0, comp.width, comp.height).fill({ color: 0xffffff });
@@ -578,13 +574,15 @@ export class PixiStageEngine {
     project: Project,
     frame: number,
     depth: number,
-    tintOverride?: number
+    tintOverride?: number,
+    onlyIds?: Set<string>
   ): void {
     if (depth > 8) return;
 
     for (let i = 0; i < layers.length; i++) {
       const layer = layers[i];
       if (!layer.visible) continue;
+      if (onlyIds && !onlyIds.has(layer.id)) continue;
       if (!isLayerActiveAtFrame(layer, frame)) continue;
 
       let clippingBase: Layer | null = null;
@@ -657,7 +655,7 @@ export class PixiStageEngine {
             tintOverride
           );
 
-          if (tintOverride === undefined && !this.cb.getFocusMode()) {
+          if (tintOverride === undefined && !this.cb.getFocusMode() && !this.exporting) {
             const frameOutline = new Graphics();
             frameOutline
               .rect(0, 0, layer.width, layer.height)
@@ -681,6 +679,123 @@ export class PixiStageEngine {
       }
 
       target.addChild(wrapper);
+    }
+  }
+
+  private buildCheckerboard(w: number, h: number): Container | null {
+    if (!this.checkerboardTexture) return null;
+    return new TilingSprite({ texture: this.checkerboardTexture, width: w, height: h });
+  }
+
+  /**
+   * Scene background for the editor (transparent → checkerboard) or for exports
+   * (transparent → nothing, so alpha is preserved).
+   */
+  private buildBackgroundNode(project: Project, w: number, h: number, editor: boolean): Container | null {
+    const bg = resolveBackground(project);
+    if (bg.kind === 'transparent') return editor ? this.buildCheckerboard(w, h) : null;
+
+    const root = new Container();
+    const base = new Graphics();
+    base.rect(0, 0, w, h).fill({ color: parseHexColor(bg.color, 0x070a10) });
+    root.addChild(base);
+
+    if (bg.kind === 'gradient') {
+      const key = `${bg.gradientType}|${bg.gradientFrom}|${bg.gradientTo}|${bg.gradientAngle}|${w}x${h}`;
+      if (!this.gradientCache || this.gradientCache.key !== key) {
+        this.gradientCache?.texture.destroy(true);
+        const c = document.createElement('canvas');
+        c.width = Math.max(1, Math.round(w));
+        c.height = Math.max(1, Math.round(h));
+        const ctx = c.getContext('2d');
+        if (ctx) paintGradient(ctx, c.width, c.height, bg);
+        this.gradientCache = { key, texture: new Texture({ source: new CanvasSource({ resource: c }) }) };
+      }
+      const sprite = new Sprite(this.gradientCache.texture);
+      sprite.width = w;
+      sprite.height = h;
+      root.addChild(sprite);
+    } else if (bg.kind === 'image' && bg.imageAssetId && project.assets[bg.imageAssetId]) {
+      const asset = project.assets[bg.imageAssetId];
+      const sprite = new Sprite(this.getOrCreateAssetTexture(asset));
+      const r = fitRect(asset.width, asset.height, w, h, bg.imageFit);
+      sprite.position.set(r.x, r.y);
+      sprite.width = r.width;
+      sprite.height = r.height;
+      const mask = new Graphics();
+      mask.rect(0, 0, w, h).fill({ color: 0xffffff });
+      root.addChild(mask);
+      sprite.mask = mask;
+      root.addChild(sprite);
+    }
+    return root;
+  }
+
+  /**
+   * Renders one clean frame of a composition offscreen (no gizmos, onion skin, outlines or
+   * viewport transform) at the requested pixel size. Used by video/GIF/PNG export and OC thumbnails.
+   */
+  public renderFrame(
+    frame: number,
+    opts: {
+      width: number;
+      height: number;
+      /** Composition to render (defaults to the project root) */
+      compId?: string;
+      /** Draw the project background (false = transparent, e.g. OC thumbnails) */
+      background?: boolean;
+      /** Only render these layer ids (parents still drive transforms) */
+      onlyIds?: Set<string>;
+    }
+  ): HTMLCanvasElement | null {
+    const app = this.app;
+    const project = this.cb.getProject();
+    if (!app || !project) return null;
+    const comp = project.compositions[opts.compId ?? project.rootCompositionId];
+    if (!comp) return null;
+
+    const w = Math.max(1, Math.round(opts.width));
+    const h = Math.max(1, Math.round(opts.height));
+    const root = new Container();
+    const scene = new Container();
+    scene.scale.set(w / comp.width, h / comp.height);
+    root.addChild(scene);
+
+    this.exporting = true;
+    try {
+      if (opts.background !== false) {
+        const bgNode = this.buildBackgroundNode(project, comp.width, comp.height, false);
+        if (bgNode) scene.addChild(bgNode);
+      }
+      const content = new Container();
+      const mask = new Graphics();
+      mask.rect(0, 0, comp.width, comp.height).fill({ color: 0xffffff });
+      scene.addChild(mask);
+      content.mask = mask;
+      scene.addChild(content);
+      this.buildCompositionLayers(
+        content,
+        this.getEvaluatedCompLayers(comp, project, frame),
+        project,
+        frame,
+        0,
+        undefined,
+        opts.onlyIds
+      );
+
+      const rt = RenderTexture.create({ width: w, height: h, resolution: 1 });
+      app.renderer.render({ container: root, target: rt, clear: true, clearColor: [0, 0, 0, 0] });
+      const extracted = app.renderer.extract.canvas(rt) as HTMLCanvasElement;
+      // Copy into a plain 2D canvas we own (the extract canvas may be reused by Pixi)
+      const out = document.createElement('canvas');
+      out.width = w;
+      out.height = h;
+      out.getContext('2d')?.drawImage(extracted, 0, 0);
+      rt.destroy(true);
+      return out;
+    } finally {
+      this.exporting = false;
+      root.destroy({ children: true });
     }
   }
 

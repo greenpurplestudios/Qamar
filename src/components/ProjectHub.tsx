@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Copy,
   Download,
@@ -8,8 +8,11 @@ import {
   Upload,
   Moon,
   Sun,
+  BookUser,
 } from 'lucide-react';
 import { useLongPressReorder } from '../hooks/useLongPressReorder';
+import { useOCStore } from '../store/useOCStore';
+import { OCLibraryModal } from './OCLibraryModal';
 import { useProjectStore } from '../store/useProjectStore';
 import { useThemeStore } from '../store/useThemeStore';
 import { NewProjectModal } from './NewProjectModal';
@@ -64,6 +67,12 @@ export const ProjectHub: React.FC = () => {
   const reorder = useLongPressReorder({ onReorder: reorderProjects, scrollRef });
 
   const [newModalOpen, setNewModalOpen] = useState(false);
+  const [ocOpen, setOcOpen] = useState(false);
+  const ocCharacters = useOCStore((s) => s.characters);
+  const loadOCs = useOCStore((s) => s.load);
+  useEffect(() => {
+    void loadOCs();
+  }, [loadOCs]);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const importInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -119,14 +128,6 @@ export const ProjectHub: React.FC = () => {
               <Moon className="w-4 h-4 text-[var(--accent)]" />
             )}
           </button>
-          <button
-            type="button"
-            onClick={() => setNewModalOpen(true)}
-            className="min-h-[42px] px-4 rounded-[2px] bg-[var(--accent)] hover:bg-[var(--accent-strong)] border border-[var(--accent-soft)]/40 qamar-active-glow text-sm font-semibold text-[var(--on-accent)] inline-flex items-center gap-2 transition-all active:scale-95 whitespace-nowrap shrink-0"
-          >
-            <Plus className="w-4 h-4" />
-            {t("New Project")}
-          </button>
         </div>
       </header>
 
@@ -139,28 +140,74 @@ export const ProjectHub: React.FC = () => {
         className="hidden"
       />
 
-      <main className="flex-1 w-full max-w-6xl mx-auto px-5 sm:px-8 py-8 sm:py-10">
-        {/* Studio Intro */}
-        <section className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-8 border-b border-[var(--border)]">
-          <div>
-            <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[var(--text-main)] text-balance">
-              {t("Qamar Studio")}
-            </h1>
-            <p className="mt-1.5 text-sm text-[var(--text-muted)]">
-              {t("Local-first 2D motion graphics, rigging, keyframe curves & procedural animation workspace")}
-            </p>
-          </div>
-
-          <div className="flex items-center gap-2.5">
+      <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-8 py-5 sm:py-8">
+        {/* 1 · Start a new project (primary) */}
+        <section className="space-y-2" aria-label={t('New Project')}>
+          <p className="text-[13px] text-[var(--text-muted)] leading-snug">
+            {t("Local-first 2D motion graphics, rigging, keyframe curves & procedural animation workspace")}
+          </p>
+          <div className="flex items-stretch gap-1.5">
+            <button
+              type="button"
+              onClick={() => setNewModalOpen(true)}
+              data-testid="hub-new-project"
+              className="flex-1 min-h-[64px] px-4 flex items-center gap-3 rounded-[2px] bg-[var(--accent)] border border-[var(--accent)] text-[var(--on-accent)] text-start"
+            >
+              <span className="w-10 h-10 flex items-center justify-center rounded-[2px] border border-[var(--on-accent)]/40 shrink-0">
+                <Plus className="w-5 h-5" />
+              </span>
+              <span className="min-w-0">
+                <span className="block text-[16px] font-semibold">{t('Start a New Project')}</span>
+                <span className="block text-[11px] opacity-80">{t('Pick a canvas size, frame rate and background')}</span>
+              </span>
+            </button>
             <button
               type="button"
               onClick={() => importInputRef.current?.click()}
-              className="min-h-[44px] px-4 rounded-[2px] bg-[var(--bg-panel)] hover:bg-[var(--bg-elevated)] border border-[var(--border)] hover:border-[var(--accent)]/60 text-sm font-medium text-[var(--text-main)] inline-flex items-center gap-2 transition-all active:scale-95 whitespace-nowrap"
+              aria-label={t('Import .json')}
+              title={t('Import a .qamar.json backup')}
+              className="w-[64px] shrink-0 flex flex-col items-center justify-center gap-1 rounded-[2px] border border-[var(--border)] bg-[var(--bg-panel)] text-[var(--text-muted)] hover:text-[var(--text-main)] hover:border-[var(--accent)]"
             >
-              <Upload className="w-4 h-4 text-[var(--text-muted)]" />
-              {t("Import .json")}
+              <Upload className="w-4 h-4" />
+              <span className="font-mono text-[9px]">.json</span>
             </button>
           </div>
+        </section>
+
+        {/* 2 · OC Library */}
+        <section className="mt-3" aria-label={t('OC Library')}>
+          <button
+            type="button"
+            onClick={() => setOcOpen(true)}
+            data-testid="hub-oc-library"
+            className="w-full min-h-[64px] px-4 flex items-center gap-3 rounded-[2px] border border-[var(--border)] bg-[var(--bg-panel)] hover:border-[var(--amber)] text-start"
+          >
+            <span className="w-10 h-10 flex items-center justify-center rounded-[2px] border border-[var(--amber)] text-[var(--amber)] shrink-0">
+              <BookUser className="w-5 h-5" />
+            </span>
+            <span className="flex-1 min-w-0">
+              <span className="block text-[15px] font-semibold text-[var(--text-main)]">{t('OC Library')}</span>
+              <span className="block text-[11px] text-[var(--text-muted)] truncate">
+                {t('Rig a character once, reuse it in any project')}
+              </span>
+            </span>
+            <span className="font-mono tabular-nums text-[12px] font-semibold px-2 py-1 border border-[var(--border)] text-[var(--amber)]">
+              {ocCharacters.length}
+            </span>
+          </button>
+          {ocCharacters.length > 0 && (
+            <div className="mt-1.5 flex gap-1 overflow-x-auto qamar-no-scrollbar">
+              {ocCharacters.slice(0, 8).map((oc) => (
+                <span
+                  key={oc.id}
+                  title={oc.name}
+                  className="w-12 h-12 shrink-0 rounded-[2px] border border-[var(--border)] qamar-checkerboard overflow-hidden"
+                >
+                  {oc.thumbnailDataUrl && <img src={oc.thumbnailDataUrl} alt="" className="w-full h-full object-contain" />}
+                </span>
+              ))}
+            </div>
+          )}
         </section>
 
         {notice && (
@@ -176,14 +223,14 @@ export const ProjectHub: React.FC = () => {
           </div>
         )}
 
-        {/* Local Projects Grid */}
-        <section className="mt-8" aria-labelledby="saved-projects-heading">
+        {/* 3 · Project History */}
+        <section className="mt-6 pt-5 border-t border-[var(--border)]" aria-labelledby="saved-projects-heading">
           <div className="flex items-baseline justify-between mb-5">
             <h2
               id="saved-projects-heading"
               className="font-display text-base font-semibold text-[var(--text-main)]"
             >
-              {t("Saved Local Projects")}
+              {t('Project History')}
             </h2>
             <span className="text-xs font-mono tabular-nums text-[var(--text-muted)] text-end">
               {t('{n} on device', { n: projects.length })}
@@ -377,6 +424,7 @@ export const ProjectHub: React.FC = () => {
         </section>
       </main>
 
+      {ocOpen && <OCLibraryModal onClose={() => setOcOpen(false)} />}
       <NewProjectModal
         open={newModalOpen}
         onClose={() => setNewModalOpen(false)}

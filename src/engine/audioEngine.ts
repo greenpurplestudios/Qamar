@@ -498,3 +498,64 @@ class QamarAudioMixer {
 }
 
 export const audioMixer = new QamarAudioMixer();
+
+/**
+ * Offline mixdown of every audible clip (mute/solo, volume, fades, trims) into one stereo
+ * AudioBuffer covering [startSec, startSec + durationSec) of the timeline — used for video export.
+ */
+export async function renderAudioMix(
+  clips: AudioClip[] | undefined,
+  sources: Record<string, AudioSource> | undefined,
+  fps: number,
+  startSec: number,
+  durationSec: number,
+  sampleRate = 48000
+): Promise<AudioBuffer | null> {
+  const active = audibleClips(clips ?? []).filter((c) => sources?.[c.sourceId]);
+  if (active.length === 0 || durationSec <= 0 || typeof OfflineAudioContext === 'undefined') return null;
+  const length = Math.max(1, Math.ceil(durationSec * sampleRate));
+  const offline = new OfflineAudioContext(2, length, sampleRate);
+  const decoded = new Map<string, AudioBuffer>();
+  for (const clip of active) {
+    if (decoded.has(clip.sourceId)) continue;
+    try {
+      const resp = await fetch(sources![clip.sourceId].dataUrl);
+      decoded.set(clip.sourceId, await offline.decodeAudioData(await resp.arrayBuffer()));
+    } catch {
+      // undecodable source: skip it
+    }
+  }
+  let scheduled = 0;
+  for (const clip of active) {
+    const buffer = decoded.get(clip.sourceId);
+    if (!buffer) continue;
+    const clipStart = clip.startFrame / Math.max(1, fps) - startSec; // relative to export start
+    const into = Math.max(0, -clipStart);
+    const remaining = clip.durationSec - into;
+    if (remaining <= 0 || clipStart >= durationSec) continue;
+    const when = Math.max(0, clipStart);
+    const vol = Math.max(0, Math.min(2, clip.volume));
+    const src = offline.createBufferSource();
+    src.buffer = buffer;
+    const gain = offline.createGain();
+    const gAt = (tt: number) => {
+      let g = vol;
+      if (clip.fadeInSec > 0 && tt < clip.fadeInSec) g *= tt / clip.fadeInSec;
+      const tail = clip.durationSec - tt;
+      if (clip.fadeOutSec > 0 && tail < clip.fadeOutSec) g *= Math.max(0, tail) / clip.fadeOutSec;
+      return g;
+    };
+    gain.gain.setValueAtTime(gAt(into), when);
+    if (clip.fadeInSec > 0 && into < clip.fadeInSec) gain.gain.linearRampToValueAtTime(vol, when + (clip.fadeInSec - into));
+    if (clip.fadeOutSec > 0) {
+      const fadeStart = Math.max(into, clip.durationSec - clip.fadeOutSec);
+      gain.gain.setValueAtTime(gAt(fadeStart), when + (fadeStart - into));
+      gain.gain.linearRampToValueAtTime(0, when + remaining);
+    }
+    src.connect(gain).connect(offline.destination);
+    src.start(when, clip.sourceInSec + into, remaining);
+    scheduled++;
+  }
+  if (scheduled === 0) return null;
+  return offline.startRendering();
+}
